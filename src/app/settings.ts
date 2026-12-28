@@ -40,6 +40,14 @@ export function placeOf(settings: Gio.Settings, connected: readonly ConnectedScr
     return { position: settings.get_string('position') as Position, connector: connectorFor(chosenScreen(settings), connected) };
 }
 
+/** What the top bar shows, in the order of its list. */
+export const TOP_BAR_STYLES = ['icon', 'icon-and-layer', 'hidden'] as const;
+export type TopBarStyle = (typeof TOP_BAR_STYLES)[number];
+
+export function topBarOf(settings: Gio.Settings): TopBarStyle {
+    return settings.get_string('top-bar') as TopBarStyle;
+}
+
 /** Null for the main one, whichever it is. */
 export function chosenScreen(settings: Gio.Settings): Screen | null {
     const { connector = '', vendor = '', product = '', serial = '', name = connector } = settings.get_value('screen').deepUnpack() as Partial<Screen>;

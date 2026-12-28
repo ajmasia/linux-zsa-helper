@@ -612,6 +612,174 @@ async function checkRefusedShortcut() {
     app.force_exit();
 }
 
+async function checkTray() {
+    const APPINDICATOR = 'appindicatorsupport@rgcjonas.gmail.com';
+    if (!Main.extensionManager.lookup(APPINDICATOR)) {
+        log('FAIL the AppIndicator extension is not on this computer');
+        return;
+    }
+    const pointer = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    const press = async () => {
+        pointer.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
+        await wait(30);
+        pointer.notify_button(now(), 1, Clutter.ButtonState.RELEASED);
+        await wait(30);
+    };
+    const click = async (actor, times = 1) => {
+        const [x, y] = actor.get_transformed_position();
+        const [width, height] = actor.get_transformed_size();
+        pointer.notify_absolute_motion(now(), x + width / 2, y + height / 2);
+        await wait(150);
+        for (let i = 0; i < times; i++) {
+            await press();
+        }
+        await wait(600);
+    };
+    const icon = () => Object.values(Main.panel.statusArea).find(area => area?._indicator?.id === APP_ID && area.visible);
+    const drawn = () => icon()?._indicator.icon.name;
+    const label = () => icon()?._indicator.label ?? '';
+    const choose = async style => {
+        GLib.file_set_contents(`${KEYBOARD}-choose`, `Show\n${style}`);
+        await wait(500);
+    };
+    const missing = 'Show: GNOME only shows it with the extension “AppIndicator and KStatusNotifierItem Support”';
+    const missed = () => written('app', missing);
+
+    GLib.file_set_contents(KEYBOARD, 'none');
+    const app = launch();
+    await until(() => windows().length === 1, 10000);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'general');
+    check('without the extension, the window tells what is missing', await until(missed) && !icon());
+    await wait(500);
+    await screenshot('missing');
+    windows()[0].delete(global.get_current_time());
+
+    Main.extensionManager.enableExtension(APPINDICATOR);
+    check('the icon appears once the extension is on', await until(icon, 10000));
+    check('it is dimmed without the keyboard', await until(() => drawn() === `${APP_ID}-disconnected-symbolic`));
+    await wait(700);
+    await screenshot('disconnected');
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    check('it is not once the keyboard is connected', await until(() => drawn() === `${APP_ID}-symbolic`));
+    check('it is alone', label() === '');
+    await wait(700);
+    await screenshot('connected');
+
+    await choose('Icon and active layer');
+    const base = await until(label);
+    check(`it can show the name of the layer (${base})`, base);
+    await screenshot('layer');
+    const names = new Set();
+    const watching = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => (names.add(label()), GLib.SOURCE_CONTINUE));
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await wait(60);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await wait(700);
+    check('a quick tap does not change it', names.size === 1);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    const held = await until(() => label() !== base && label());
+    check(`a layer that is held does (${held})`, held);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    check('and it goes back', await until(() => label() === base));
+    GLib.Source.remove(watching);
+    GLib.file_set_contents(`${KEYBOARD}-switch`, held);
+    await wait(500);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await wait(700);
+    check('a quiet layer is not named', label() === base);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await wait(500);
+
+    const items = () => icon().menu._getMenuItems();
+    const textOf = item => item.label?.text ?? '';
+    const item = start => items().find(one => textOf(one).startsWith(start));
+    const open = async () => {
+        if (!icon().menu.isOpen) {
+            await click(icon());
+        }
+        return until(() => icon().menu.isOpen);
+    };
+    check('a click opens the menu', await open());
+    await wait(300);
+    log(`the menu: ${items().map(textOf).join(' | ')}`);
+    check('it has what the panel of macOS has', items().filter(({ visible }) => visible).map(textOf).join('|') ===
+        'ZSA Technology Labs Voyager connected|Personal Settings, revision nlzDl9|Active layer: Main||Pin overlay|Show while a layer is active|Opacity: 92 %|Size: 100 %||Preferences…|Refresh Layout||Quit ZSA Helper');
+    await screenshot('menu');
+
+    const waiting = () => Shell.WindowTracker.get_default().get_startup_sequences().filter(sequence => !sequence.get_completed()).length;
+    await click(item('Pin overlay'));
+    check('it pins the overlay', await until(overlay));
+    check('the pointer does not stay busy', waiting() === 0);
+    await open();
+    await wait(300);
+    check('the menu tells that it is pinned', item('Pin overlay')._ornament === 2 || item('Pin overlay')._ornamentIcon?.visible);
+    await click(item('Pin overlay'));
+    check('and unpins it', await until(() => !overlay()));
+
+    await open();
+    await click(item('Opacity'));
+    await wait(300);
+    await screenshot('opacity');
+    const half = item('Opacity').menu._getMenuItems().find(one => textOf(one) === '50 %');
+    await click(half);
+    check('the overlay shows for a moment after choosing the opacity', await until(overlay, 1000) && await until(() => !overlay(), 3000));
+    await open();
+    await wait(300);
+    check('the menu tells the new one', item('Opacity: 50 %'));
+    const target = openTarget('wayland');
+    const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    await wait(300);
+    const use = async () => {
+        other.activate(global.get_current_time());
+        await click(other.get_compositor_private());
+        return global.display.focus_window === other;
+    };
+    check('control: another app is in use', await use());
+    await open();
+    await wait(300);
+    await click(item('Preferences…'));
+    check('it opens the preferences, with the focus', await until(() => windows().length === 1 && global.display.focus_window === windows()[0]));
+    windows()[0].delete(global.get_current_time());
+    await until(() => windows().length === 0);
+    await use();
+    await click(icon(), 2);
+    check('a double click opens them too', await until(() => windows().length === 1 && global.display.focus_window === windows()[0]) && !icon().menu.isOpen);
+    await wait(500);
+    await screenshot('preferences');
+    // Open already, under the window in use.
+    await use();
+    await click(icon(), 2);
+    check('and brings them to the front', await until(() => global.display.focus_window === windows()[0]));
+    target.force_exit();
+
+    await choose('Nothing');
+    check('it can be hidden', await until(() => !icon()) && app.running);
+    await choose('Icon');
+    check('and shown again', await until(icon));
+    const before = missed();
+    Main.extensionManager.disableExtension(APPINDICATOR);
+    await wait(700);
+    check('it goes with the extension, and the app stays', !icon() && app.running && missed() >= before);
+    Main.extensionManager.enableExtension(APPINDICATOR);
+    check('and comes back with it', await until(icon, 10000));
+    await wait(3000);
+    check('only once', Object.values(Main.panel.statusArea).filter(area => area?._indicator?.id === APP_ID).length === 1);
+    await open();
+    let connections = 0;
+    const listening = Gio.DBus.session.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', null, null, Gio.DBusSignalFlags.NONE,
+        (_bus, _sender, _path, _interface, _name, details) => {
+            const [name, before] = details.recursiveUnpack();
+            connections += name.startsWith(':') && before === '' ? 1 : 0;
+        });
+    await click(item('Quit ZSA Helper'));
+    check('it quits the app, and well', await until(app.endedWell));
+    await wait(300);
+    Gio.DBus.session.signal_unsubscribe(listening);
+    check(`the icon does not start again while the app ends (${connections})`, connections === 0);
+    check('the icon goes with the app', await until(() => !icon()));
+    app.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -630,7 +798,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

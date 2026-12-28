@@ -28,6 +28,13 @@ run() {
         printf '[Desktop Entry]\nType=Application\nName=ZSA Helper\nExec=true\n' >"$box/data/applications/dev.ajmasia.ZsaHelper.desktop"
     fi
     ln -s "$here/probe@zsa-helper" "$box/data/gnome-shell/extensions/"
+    if [[ $1 == tray ]]; then
+        # The one of the computer, which the check switches on in its own shell.
+        local id=appindicatorsupport@rgcjonas.gmail.com folder
+        for folder in "$HOME/.local/share" /usr/share; do
+            [[ ! -d $folder/gnome-shell/extensions/$id ]] || { ln -s "$folder/gnome-shell/extensions/$id" "$box/data/gnome-shell/extensions/"; break; }
+        done
+    fi
     env -i PATH=/usr/bin:/bin LANG=C.UTF-8 USER="$USER" SHELL=/bin/bash \
         XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
         HOME="$box/home" XDG_CONFIG_HOME="$box/config" XDG_DATA_HOME="$box/data" \
@@ -52,6 +59,7 @@ checks=(
     "no-xwayland no-xwayland 1,1 --no-x11"
     "preferences preferences 1,1"
     "screens screens 1,1"
+    "tray tray 1,1"
     "shortcut shortcut 1,1"
     "shortcut-refused shortcut-refused 1,1"
     "overlay-1 overlay 1,1"

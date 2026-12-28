@@ -2,6 +2,9 @@ import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import { OverlayModel } from '../core/overlay/model.js';
 import type { OverlayState } from '../core/overlay/scene.js';
+import { shortcutKeys, statusLines } from '../core/status.js';
+import { layerToName, SteadyName } from '../core/tray/layer-name.js';
+import { trayMenu, type TrayAction } from '../core/tray/menu.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
 import { LockLights } from '../device/lock-lights.js';
@@ -13,9 +16,10 @@ import { glibScheduler } from '../lib/scheduler.js';
 import { Autostart } from './autostart.js';
 import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
-import { PreferencesWindow } from './preferences-window.js';
+import { acceleratorLabel, PreferencesWindow } from './preferences-window.js';
 import { Screens } from './screens.js';
-import { lookOf, openSettings, placeOf, rulesOf } from './settings.js';
+import { lookOf, openSettings, placeOf, quietLayersOf, rulesOf, topBarOf } from './settings.js';
+import { TrayIcon } from './tray-icon.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
 
@@ -46,11 +50,70 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         last = state;
         draw();
         locks.follow(state.visible);
-    });
+    }, () => showTray());
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
     let window: PreferencesWindow | null = null;
     let background = false;
-    const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status, shortcut.status);
+    const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status, shortcut.status, tray.status);
+    const canRefresh = () => keyboard.status.device === 'connected' && ['loaded', 'failed'].includes(layouts.status.state);
+
+    const tray = new TrayIcon(APP_ID);
+    const layer = new SteadyName(glibScheduler, () => showTray());
+    const showTray = () => {
+        layer.set(layerToName(keyboard.status, layouts.status, model.base, quietLayersOf(settings)));
+        const style = topBarOf(settings);
+        if (style === 'hidden') {
+            tray.hide();
+            return;
+        }
+        const lines = statusLines(keyboard.status, layouts.status);
+        const connected = keyboard.status.device === 'connected';
+        tray.show({
+            connected,
+            // The last line is the one that tells what is wrong.
+            problem: connected ? '' : lines.at(-1)!,
+            layer: style === 'icon-and-layer' ? layer.current : null,
+            menu: trayMenu({
+                lines,
+                pinned: model.pinned,
+                shortcut: shortcutKeys(shortcut.status, acceleratorLabel),
+                showOnHold: settings.get_boolean('show-on-hold'),
+                opacity: settings.get_double('opacity'),
+                scale: settings.get_double('scale'),
+                canRefresh: canRefresh(),
+            }),
+        });
+    };
+    const togglePin = () => {
+        model.togglePin();
+        showTray();
+    };
+    const preferences = () => {
+        if (!window) {
+            window = new PreferencesWindow(application, settings, autostart, screens);
+            showStatus();
+        }
+        return window;
+    };
+    const act = (action: TrayAction) => {
+        switch (action.type) {
+            case 'preferences':
+                return preferences().presentAnew();
+            case 'pin':
+                return togglePin();
+            case 'show-on-hold':
+                settings.set_boolean('show-on-hold', !settings.get_boolean('show-on-hold'));
+                return;
+            case 'opacity':
+            case 'scale':
+                settings.set_double(action.type, action.value);
+                return model.preview();
+            case 'refresh':
+                return layouts.refresh();
+            case 'quit':
+                return application.quit();
+        }
+    };
 
     application.add_main_option('background', 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, 'Start without showing the window', null);
     application.connect('handle-local-options', (_application, options) => {
@@ -84,9 +147,9 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         application.add_action(changeShortcut);
 
         const update = () => {
-            const { state } = layouts.status;
-            refresh.enabled = keyboard.status.device === 'connected' && (state === 'loaded' || state === 'failed');
+            refresh.enabled = canRefresh();
             model.setStatus(keyboard.status, layouts.status);
+            showTray();
             showStatus();
         };
         keyboard.on('status', status => {
@@ -110,6 +173,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen']) {
             settings.connect(`changed::${key}`, draw);
         }
+        for (const name of ['top-bar', 'show-on-hold', 'quiet-layers', 'opacity', 'scale']) {
+            settings.connect(`changed::${name}`, showTray);
+        }
+        tray.on('action', act);
+        tray.on('status', showStatus);
+        showTray();
         screens.on('changed', draw);
         screens.start();
         refreshAutostart(autostart);
@@ -117,11 +186,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         settings.connect('changed::light-pressed-keys', lightKeys);
         lightKeys();
         shortcut.on('number', number => settings.set_int('shortcut-number', number));
-        shortcut.on('activated', () => model.togglePin());
+        shortcut.on('activated', togglePin);
         shortcut.on('status', ({ state }) => {
             if (state === 'ready' || state === 'refused') {
                 settings.set_boolean('shortcut-refused', state === 'refused');
             }
+            showTray();
             showStatus();
         });
         followScreenLock(locked => model.setScreenLocked(locked));
@@ -135,17 +205,16 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             background = false;
             return;
         }
-        if (!window) {
-            window = new PreferencesWindow(application, settings, autostart, screens);
-            showStatus();
-        }
-        window.present();
+        preferences().present();
     });
     application.connect('shutdown', () => {
         shortcut.stop();
         keyboard.stop();
         layouts.stop();
         model.stop();
+        // After what changes it, which would show it again.
+        tray.hide();
+        layer.stop();
         locks.follow(false);
         overlay.stop();
     });

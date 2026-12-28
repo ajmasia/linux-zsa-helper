@@ -72,7 +72,8 @@ const application = createApplication({
 function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Adw.ComboRow) {
         const labels = widget.model as Gtk.StringList;
-        return [`${widget.title}: ${labels.get_string(widget.selected)} of ${Array.from({ length: labels.get_n_items() }, (_, i) => labels.get_string(i)).join(', ')}`];
+        const choice = `${widget.title}: ${labels.get_string(widget.selected)} of ${Array.from({ length: labels.get_n_items() }, (_, i) => labels.get_string(i)).join(', ')}`;
+        return widget.subtitle ? [choice, `${widget.title}: ${widget.subtitle}`] : [choice];
     }
     const found = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
