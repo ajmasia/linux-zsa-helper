@@ -1,16 +1,19 @@
 import { REPORT_SIZE } from './types.js';
 
 /**
- * Commands the host may send (`Oryx_Command_Code` in the firmware). Only read-only commands
- * and pairing are exposed on purpose: this app never changes layers, RGB or LEDs.
+ * Commands the host may send (`Oryx_Command_Code` in the firmware). There are no others on purpose:
+ * the only thing this app changes is the active layer, which the keyboard does not save. Never RGB or LEDs.
  */
 export const CMD_GET_FW_VERSION = 0x00;
 export const CMD_PAIRING_INIT = 0x01;
+/** It needs pairing. See `moveToLayer()`. */
+export const CMD_SET_LAYER = 0x04;
 export const CMD_GET_PROTOCOL_VERSION = 0xfe;
 
 export type OryxCommand =
     | typeof CMD_GET_FW_VERSION
     | typeof CMD_PAIRING_INIT
+    | typeof CMD_SET_LAYER
     | typeof CMD_GET_PROTOCOL_VERSION;
 
 /** Protocol versions this app has been tested against. */
@@ -27,4 +30,12 @@ export function buildCommand(command: OryxCommand, ...params: number[]): Uint8Ar
     const buffer = new Uint8Array(REPORT_SIZE + 1);
     buffer.set([0, command, ...params]);
     return buffer;
+}
+
+/** Turns a layer on to stay, and the others off. The keyboard answers with its active layer. */
+export function moveToLayer(layer: number): Uint8Array {
+    if (!Number.isInteger(layer) || layer < 0 || layer > 0xff) {
+        throw new RangeError(`There is no layer ${layer}`);
+    }
+    return buildCommand(CMD_SET_LAYER, 1, layer);
 }

@@ -36,6 +36,10 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: Ke
         this.device.stop();
     }
 
+    moveToLayer(layer: number): void {
+        this.device.moveToLayer(layer);
+    }
+
     private onPress(event: KeyEvent): void {
         if (this.current.device === 'connected') {
             this.emit('press', event);
