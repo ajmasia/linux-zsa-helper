@@ -13,6 +13,7 @@ share="$root$prefix/share"
 # To a new folder, as `dist` keeps files that are gone from the code.
 rm -rf "$share/zsa-helper"
 node_modules/.bin/tsc --outDir "$share/zsa-helper"
+packaging/version.sh >"$share/zsa-helper/version"
 
 install -d "$root$prefix/bin"
 printf '#!/bin/sh\nexec gjs -m %s/share/zsa-helper/main.js "$@"\n' "$prefix" >"$root$prefix/bin/zsa-helper"

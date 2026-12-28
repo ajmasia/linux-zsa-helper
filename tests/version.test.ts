@@ -1,0 +1,44 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+let folder: string;
+const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@localhost', ...args], { cwd: folder, env, stdio: 'pipe' });
+const commit = () => git('commit', '--allow-empty', '-m', 'test');
+const version = (root = folder) => execFileSync(join(root, 'packaging/version.sh'), { env, encoding: 'utf8' }).trim();
+
+function writeCode(root: string): void {
+    mkdirSync(join(root, 'packaging'), { recursive: true });
+    cpSync(new URL('../packaging/version.sh', import.meta.url), join(root, 'packaging/version.sh'));
+    writeFileSync(join(root, 'package.json'), '{\n  "name": "zsa-helper",\n  "version": "0.1.0",\n  "private": true\n}\n');
+}
+
+beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'zsa-helper-version-'));
+    writeCode(folder);
+});
+afterEach(() => rmSync(folder, { recursive: true }));
+
+it('grows with each commit, before and after the release', () => {
+    git('init');
+    commit();
+    expect(version()).toBe('0.1.0~dev1');
+    commit();
+    expect(version()).toBe('0.1.0~dev2');
+    git('tag', 'v0.1.0');
+    expect(version()).toBe('0.1.0');
+    commit();
+    expect(version()).toBe('0.1.0+dev3');
+});
+
+it('is the one of the release without its history, also inside another repository', () => {
+    expect(version()).toBe('0.1.0');
+    git('init');
+    commit();
+    const inside = join(folder, 'inside');
+    writeCode(inside);
+    expect(version(inside)).toBe('0.1.0');
+});

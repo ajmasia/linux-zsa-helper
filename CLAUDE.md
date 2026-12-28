@@ -19,6 +19,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - [Semantic Versioning](https://semver.org), with `vX.Y.Z` tags.
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Changes the user
   of the app notices go under `Unreleased`, written for that user.
+- `package.json` has the version being prepared, or the last one published. Any commit other than a release has its own, which grows
+  by itself (`0.1.0~dev12`): `packaging/version.sh` tells it to the packages and to the app. Tag the commit of a release before building it.
 - A release is a `chore(release): X.Y.Z` commit that moves `Unreleased` to the new version and
   updates the version of the app.
 
