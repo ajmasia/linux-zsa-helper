@@ -175,7 +175,7 @@ export class OverlayModel {
         }
         const resting = this.baseLayer.base ?? first.index;
         const base = this.chosenBase(this.layout) ?? resting;
-        return { layout: this.layout, layer: this.layer ?? base, base, resting };
+        return { layout: this.layout, layer: this.layer ?? resting, base, resting };
     }
 
     /** Another revision of the layout may not have that layer. */
@@ -194,7 +194,8 @@ export class OverlayModel {
 
     private update(): void {
         const active = this.activeLayer();
-        if (!active || active.layer === active.base || !this.showsOnHold(active)) {
+        // Without a layer told, the one it rests on is a guess.
+        if (!active || this.layer === null || active.layer === active.base || !this.showsOnHold(active)) {
             this.visibility.setLayerActive(false);
         } else if (this.baseLayer.settling) {
             this.visibility.layerSettling();

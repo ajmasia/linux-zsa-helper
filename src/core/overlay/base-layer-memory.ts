@@ -51,7 +51,8 @@ export class BaseLayerMemory {
         const layout = flashedLayout(keyboard, status);
         const first = layout?.layers[0]?.index;
         if (!layout || first === undefined) {
-            if (resting !== null) {
+            // Just after suspending, it may be the one from before.
+            if (resting !== null && resting === active) {
                 this.early.add(resting);
             }
             return;

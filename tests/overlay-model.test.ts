@@ -526,6 +526,16 @@ describe('OverlayModel', () => {
             expect([model.base, model.knownBase, model.resting]).toEqual([1, 1, 2]);
         });
 
+        it('does not take it for the active one until the keyboard tells, nor shows on its own meanwhile', () => {
+            const { model, status, seen } = setup();
+            model.setRules(chosen(1));
+            status({});
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([]);
+            model.togglePin();
+            expect(seen()).toEqual(['Linux']);
+        });
+
         it('labels a transparent place with what the keyboard does', () => {
             const letter = (code: string) => ({ [LETTER_INDEX]: { tap: { code } } });
             const { model, rest, hold, states } = setup(makeLayout({ 0: letter('KC_A'), 1: letter('KC_B'), 3: letter('KC_TRANSPARENT') }));

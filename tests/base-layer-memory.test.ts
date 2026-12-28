@@ -193,6 +193,18 @@ describe('BaseLayerMemory', () => {
         expect(asked).toEqual([]);
     });
 
+    it('does not take the layer from before suspending for a use of the keyboard while its layout loads', () => {
+        const { load, connect, rest, wait, wake, update, asked } = rested();
+        load(false);
+        connect({ on: 4 });
+        wait();
+        wake();
+        rest(0);
+        load(true);
+        update();
+        expect(asked).toEqual([4]);
+    });
+
     it('waits for a layer that is held while the keyboard is paired again', () => {
         const { connect, rest, wait, wake, press, report, release, asked } = setup();
         connect();
