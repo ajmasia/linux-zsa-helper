@@ -648,6 +648,21 @@ async function checkScreenInUse() {
     check('the focus never changes', focusChanges === 0 && global.display.focus_window === other);
     check('there are no notifications', Main.messageTray.getSources().length === 0);
     listeners.forEach(id => global.display.disconnect(id));
+
+    // GNOME adds one after the last as soon as that one has a window.
+    const { workspaceManager } = global;
+    const last = workspaceManager.get_workspace_by_index(workspaceManager.nWorkspaces - 1);
+    last.activate(global.get_current_time());
+    await point(0);
+    await wait(700);
+    let workspaceChanges = 0;
+    const counting = workspaceManager.connect('notify::n-workspaces', () => workspaceChanges++);
+    for (let i = 0; i < 2; i++) {
+        await hold();
+        check('it shows on an empty workspace, whose number does not change', isAt(0, 'bottom', 'center') && workspaceManager.get_active_workspace() === last && workspaceChanges === 0);
+        await release();
+    }
+    workspaceManager.disconnect(counting);
     quit();
     check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();

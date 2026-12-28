@@ -36,7 +36,6 @@ export class OverlayWindow {
     private visible = false;
 
     constructor(private readonly display: GdkX11.X11Display) {
-        this.pointerScreen = new PointerScreen(display);
         const css = new Gtk.CssProvider();
         css.load_from_string('window.overlay { background: none; box-shadow: none; }');
         Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -59,6 +58,7 @@ export class OverlayWindow {
         this.x11.setOverrideRedirect(this.surface.get_xid());
         // The window manager may not tell that a frame of such a window is drawn, and GTK would wait for it for ever.
         this.surface.set_frame_sync_enabled(false);
+        this.pointerScreen = new PointerScreen(() => this.monitors(), () => this.surface.get_scale_factor(), this.x11);
         // GTK sets its own input region when it lays out the window.
         this.surface.connect('layout', () => this.letClicksThrough());
 
@@ -97,7 +97,7 @@ export class OverlayWindow {
         // Until it is gone it stays where it was, also when it comes back while it fades out.
         const appears = !before.visible && !this.window.visible;
         if (place.inUse && (appears || !before.place.inUse)) {
-            this.pointerScreen.find(connector => {
+            this.pointerScreen.start(connector => {
                 this.screenInUse = connector;
                 this.show();
             });
