@@ -59,6 +59,7 @@ checks=(
     "no-xwayland no-xwayland 1,1 --no-x11"
     "preferences preferences 1,1"
     "screens screens 1,1"
+    "first-start first-start 1,1"
     "tray tray 1,1"
     "shortcut shortcut 1,1"
     "shortcut-refused shortcut-refused 1,1"
