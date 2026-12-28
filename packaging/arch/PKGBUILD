@@ -1,0 +1,37 @@
+# Maintainer: ajmasia <ajmasia@users.noreply.github.com>
+# Builds the last commit of the repository that it is in: clone it and run `makepkg -si` here.
+
+pkgname=zsa-helper
+pkgver=0.0.0
+pkgrel=1
+pkgdesc='Overlay with the active layer of a ZSA Voyager keyboard'
+arch=('any')
+url='https://github.com/ajmasia/linux-zsa-helper'
+license=('GPL-3.0-or-later')
+depends=('dconf' 'gjs' 'gtk4>=1:4.18' 'hicolor-icon-theme' 'libadwaita>=1:1.7' 'libsoup3')
+makedepends=('git' 'nodejs' 'pnpm')
+optdepends=('xorg-xwayland: show the overlay on Wayland'
+            'xdg-desktop-portal-gnome: pin the overlay with a global shortcut'
+            'gnome-shell-extension-appindicator: icon in the top bar of GNOME'
+            'sqlite: use the layouts saved by Keymapp')
+
+pkgver() {
+  cd "$pkgname"
+  sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json
+}
+
+prepare() {
+  rm -rf "$pkgname"
+  mkdir "$pkgname"
+  git -C "$startdir/../.." archive HEAD | tar -x -C "$pkgname"
+  cd "$pkgname"
+  # The pnpm of the system, and not the one that the repository asks for.
+  sed -i '/"packageManager":/d' package.json
+  pnpm install --frozen-lockfile --ignore-scripts
+}
+
+package() {
+  cd "$pkgname"
+  packaging/install.sh "$pkgdir"
+  install -Dm644 CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+}
