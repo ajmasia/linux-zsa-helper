@@ -27,6 +27,8 @@ export interface DeviceEvents extends Record<string, unknown> {
     keyup: { row: number; col: number };
     firmware: { raw: string; layoutId: string | null; revisionId: string | null };
     protocol: number;
+    /** The computer woke up: what happened meanwhile, such as the release of a key, may be lost. */
+    resume: null;
     warning: string;
 }
 
@@ -299,6 +301,7 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         if (this.state.status === 'stopped') {
             return;
         }
+        this.emit('resume', null);
         this.clearRetry();
         this.retryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.timings.resumeSettleMs, () => {
             this.retryTimer = 0;

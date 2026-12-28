@@ -336,6 +336,23 @@ describe('OverlayModel', () => {
             expect(pressed()).toEqual([LAYER_KEY_INDEX]);
         });
 
+        it('forgets the keys after suspending, as their release may be lost', () => {
+            const { model, press, letGo, rest, hold, pressed, seen } = showing();
+            press();
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            model.forgetKeys();
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(pressed()).toEqual([LAYER_KEY_INDEX]);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            seen();
+            // The base changes again: no key counts as held for ever.
+            rest(2);
+            expect(seen()).toEqual([]);
+        });
+
         it('tells the locks only when they change', () => {
             const { model, states } = showing();
             const count = states.length;

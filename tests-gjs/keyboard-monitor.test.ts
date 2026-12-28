@@ -39,6 +39,16 @@ describe('KeyboardMonitor', () => {
         monitor.stop();
     });
 
+    it('tells when the computer wakes up with the keyboard still there', async () => {
+        const { monitor, environment } = setup();
+        await waitFor(() => monitor.status.device === 'connected', 'connected');
+        let resumed = 0;
+        monitor.on('resume', () => resumed++);
+        environment.resume!();
+        expect(resumed).toBe(1);
+        monitor.stop();
+    });
+
     it('forgets the firmware when the keyboard goes away', async () => {
         const { monitor, environment } = setup();
         await waitFor(() => monitor.status.device === 'connected', 'connected');

@@ -61,6 +61,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             update();
         });
         keyboard.on('press', event => model.handleKey(event));
+        keyboard.on('resume', () => model.forgetKeys());
         layouts.on('status', update);
         overlay.on('status', showStatus);
         Gio.NetworkMonitor.get_default().connect('network-changed', (_monitor, available) => {

@@ -80,6 +80,12 @@ export class OverlayModel {
         this.update();
     }
 
+    /** After suspending, as the keys let go meanwhile would stay lit. */
+    forgetKeys(): void {
+        this.baseLayer.forgetKeys();
+        this.update();
+    }
+
     stop(): void {
         this.baseLayer.reset();
         this.visibility.stop();

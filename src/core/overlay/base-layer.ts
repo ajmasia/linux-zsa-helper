@@ -66,6 +66,12 @@ export class BaseLayerTracker {
         this.settle();
     }
 
+    /** For when releases may have been lost: otherwise those keys would count as held for ever. */
+    forgetKeys(): void {
+        this.pressed.clear();
+        this.settle();
+    }
+
     /** Another keyboard, or the same one after losing its power, starts from scratch. */
     reset(): void {
         this.layer = null;

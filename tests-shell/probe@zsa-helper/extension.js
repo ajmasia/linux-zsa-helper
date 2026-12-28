@@ -257,9 +257,13 @@ async function checkOverlay() {
 
     GLib.file_set_contents(KEYBOARD, 'release');
     check('it hides after letting go', await until(() => !overlay(), 2000));
+    set('light-pressed-keys', 'true');
+    GLib.file_set_contents(KEYBOARD, 'suspend');
+    await wait(400);
     GLib.file_set_contents(KEYBOARD, 'hold');
     const again = await until(overlay);
     await wait(300);
+    check('a key whose release was lost while suspending is not lit', again && isBlue(await colorAt(...held)) && !isBlue(await colorAt(18 + 10, 42 + 1.5 * 56 + 6)));
     check('it shows again in the same place', again && near(again.get_frame_rect().x, x) && near(again.get_frame_rect().y, y));
 
     quit();
