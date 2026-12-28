@@ -45,6 +45,7 @@ export class OverlayModel {
     /** Pinned by the user: it shows every layer, the base one included. */
     private pinnedByUser = false;
     private readonly previewTimer: Timer;
+    private previewHeld = false;
     private rules = DEFAULT_RULES;
     private screenLocked = false;
     private lightKeys = true;
@@ -105,6 +106,12 @@ export class OverlayModel {
     /** Shows the overlay for a moment, whatever the active layer is. */
     preview(): void {
         this.previewTimer.start(() => this.refresh(), PREVIEW_MS);
+        this.refresh();
+    }
+
+    /** Shows the overlay, whatever the active layer is, until told otherwise. */
+    holdPreview(held: boolean): void {
+        this.previewHeld = held;
         this.refresh();
     }
 
@@ -193,7 +200,7 @@ export class OverlayModel {
 
     private refresh(): void {
         const active = this.activeLayer();
-        const pinned = (this.pinnedByUser || this.previewTimer.running) && active !== null;
+        const pinned = (this.pinnedByUser || this.previewHeld || this.previewTimer.running) && active !== null;
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;

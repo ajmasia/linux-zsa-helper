@@ -468,6 +468,17 @@ describe('OverlayModel', () => {
             expect(seen()).toEqual([null]);
         });
 
+        it('stays while it is held', () => {
+            const { model, rest, seen } = setup();
+            rest(0);
+            model.holdPreview(true);
+            model.preview();
+            vi.advanceTimersByTime(5000);
+            expect(seen()).toEqual(['Linux']);
+            model.holdPreview(false);
+            expect(seen()).toEqual([null]);
+        });
+
         it('leaves a pinned overlay as it was', () => {
             const { model, rest, seen } = setup();
             rest(0);

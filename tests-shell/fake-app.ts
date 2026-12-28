@@ -75,6 +75,13 @@ function rows(widget: Gtk.Widget): string[] {
         const choice = `${widget.title}: ${labels.get_string(widget.selected)} of ${Array.from({ length: labels.get_n_items() }, (_, i) => labels.get_string(i)).join(', ')}`;
         return widget.subtitle ? [choice, `${widget.title}: ${widget.subtitle}`] : [choice];
     }
+    if (widget instanceof Gtk.Button && widget.label === 'Quit') {
+        return [`Quit: ${widget.visible ? 'shown' : 'not shown'}`];
+    }
+    if (widget instanceof Adw.ViewSwitcher) {
+        const pages = widget.stack!.pages;
+        return [`Tabs: ${Array.from({ length: pages.get_n_items() }, (_, i) => (pages.get_item(i) as Adw.ViewStackPage).title).join(', ')}`];
+    }
     const found = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         found.push(...rows(child));
@@ -102,6 +109,17 @@ function turnSwitch(widget: Gtk.Widget, title: string): void {
     }
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         turnSwitch(child, title);
+    }
+}
+
+/** Moves a slider: the file has the title of its row and the value, in two lines. */
+const slideFile = `${file}-slide`;
+function slide(widget: Gtk.Widget, title: string, value: number): void {
+    if (widget instanceof Gtk.Scale && (widget.get_ancestor(Adw.ActionRow.$gtype) as Adw.ActionRow | null)?.title === title) {
+        widget.set_value(value);
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        slide(child, title, value);
     }
 }
 
@@ -136,10 +154,12 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
     const page = take(pageFile);
     const title = take(switchFile);
     const chosen = take(chooseFile)?.split('\n');
+    const slid = take(slideFile)?.split('\n');
     application.get_windows().forEach(window => {
         if (page) showPage(window, page);
         if (title) turnSwitch(window, title);
         if (chosen) choose(window, chosen[0]!, chosen[1]!);
+        if (slid) slide(window, slid[0]!, Number(slid[1]));
     });
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {
