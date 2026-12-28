@@ -44,10 +44,11 @@ export type OverlayStatus = 'starting' | 'ready' | 'no-display' | 'failed';
 
 /**
  * How the shortcut that works in any app is. `refused`: the user said no, now or before.
+ * `unanswered`: the question ended before the user answered it.
  * `not-installed`: the desktop only takes shortcuts of apps it knows. `unavailable`: it has none.
  */
 export type ShortcutStatus =
-    | { state: 'asking' | 'refused' | 'not-installed' | 'unavailable' }
+    | { state: 'asking' | 'refused' | 'unanswered' | 'not-installed' | 'unavailable' }
     /**
      * `trigger`: the keys, as the desktop says them, or nothing if the user took them away.
      * `stale`: changed outside the app, and not known to work yet.
@@ -138,6 +139,8 @@ export function describeShortcut(status: ShortcutStatus, label: (accelerator: st
             return 'Waiting for the desktop to allow it';
         case 'refused':
             return 'The desktop did not allow the shortcut';
+        case 'unanswered':
+            return 'The desktop asked about the shortcut and got no answer';
         case 'not-installed':
             return 'The desktop refuses the shortcut because ZSA Helper is not installed';
         case 'unavailable':

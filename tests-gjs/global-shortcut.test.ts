@@ -66,6 +66,34 @@ describe('GlobalShortcut', () => {
         down();
     });
 
+    it('binds the keys again when the process that holds them starts again', async () => {
+        const { portal, shortcut, down, until, activated } = setup();
+        shortcut.start(true, 1);
+        await until('ready');
+        portal.crashBackend();
+        await waitFor(() => portal.session !== '' && shortcut.status.state === 'ready', 'the keys bound again');
+        portal.press();
+        await waitFor(() => activated() === 1, 'the shortcut');
+        expect(portal.asked.length).toBe(1);
+        down();
+    });
+
+    it('does not take a question that ends without an answer as a refusal', async () => {
+        const { portal, shortcut, down, until } = setup({ accepts: null });
+        const states: string[] = [];
+        shortcut.on('status', ({ state }) => states.push(state));
+        shortcut.start(true, 1);
+        await waitFor(() => portal.asked.length === 1, 'the question');
+        portal.crashBackend();
+        await until('unanswered');
+        await sleep(50);
+        expect([states.includes('refused'), portal.asked.length]).toEqual([false, 1]);
+        portal.accepts = true;
+        shortcut.ask();
+        await until('ready');
+        down();
+    });
+
     it('says when the desktop does not know the app', async () => {
         const { shortcut, until, down } = setup({ installed: false });
         shortcut.start(true, 1);

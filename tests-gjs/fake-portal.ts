@@ -2,6 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 const PORTAL = 'org.freedesktop.portal.Desktop';
+const BACKEND = 'org.freedesktop.impl.portal.desktop.gnome';
 const PORTAL_PATH = '/org/freedesktop/portal/desktop';
 const SHORTCUTS = 'org.freedesktop.portal.GlobalShortcuts';
 const REGISTRY = 'org.freedesktop.host.portal.Registry';
@@ -36,6 +37,8 @@ export class FakePortal {
     private readonly bus = new Gio.TestDBus({ flags: Gio.TestDBusFlags.NONE });
     private readonly connection: Gio.DBusConnection;
     private name = 0;
+    private backend = 0;
+    private pending = '';
     private client = '';
 
     constructor() {
@@ -72,8 +75,26 @@ export class FakePortal {
         Gio.bus_unown_name(this.name);
     }
 
+    startBackend(): void {
+        this.backend = Gio.bus_own_name_on_connection(this.connection, BACKEND, Gio.BusNameOwnerFlags.NONE, null, null);
+    }
+
+    /** The process that asks the user and holds the keys ends. The portal goes on, and gives up on its question. */
+    crashBackend(): void {
+        Gio.bus_unown_name(this.backend);
+        this.backend = 0;
+        this.session = '';
+        if (this.pending) {
+            this.respond(this.pending, 2, {});
+            this.pending = '';
+        }
+    }
+
     down(): void {
         this.disappear();
+        if (this.backend) {
+            Gio.bus_unown_name(this.backend);
+        }
         this.connection.close_sync(null);
         this.bus.stop();
     }
@@ -110,6 +131,9 @@ export class FakePortal {
         invocation.return_value(new GLib.Variant('(o)', [request]));
 
         if (method === 'CreateSession') {
+            if (!this.backend) {
+                this.startBackend();
+            }
             this.session = `${PORTAL_PATH}/session/${from}/${options.session_handle_token!.deepUnpack() as string}`;
             this.respond(request, 0, { session_handle: new GLib.Variant('s', this.session) });
             return;
@@ -124,6 +148,7 @@ export class FakePortal {
         if (!known) {
             this.asked.push({ id, description: text('description'), trigger: text('preferred_trigger') });
             if (this.accepts === null) {
+                this.pending = request;
                 return;
             }
             if (this.accepts) {

@@ -134,7 +134,7 @@ describe('describeShortcut', () => {
     });
 
     it('says why there is none', () => {
-        const states = ['asking', 'refused', 'not-installed', 'unavailable'] as const;
+        const states = ['asking', 'refused', 'unanswered', 'not-installed', 'unavailable'] as const;
         const texts = states.map(state => describeShortcut({ state }, label));
         expect(new Set(texts).size).toBe(states.length);
         expect(texts[1]).toContain('did not allow');

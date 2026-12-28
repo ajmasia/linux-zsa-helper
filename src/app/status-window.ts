@@ -70,9 +70,10 @@ export class StatusWindow {
             const [ok, key, modifiers] = Gtk.accelerator_parse(accelerator);
             return ok ? Gtk.accelerator_get_label(key, modifiers) : '';
         });
-        this.shortcutButton.visible = shortcut.state === 'ready' || shortcut.state === 'refused';
-        this.shortcutButton.label = shortcut.state === 'refused' ? 'Ask Again' : 'Change…';
-        this.shortcutButton.actionName = shortcut.state === 'refused' ? 'app.ask-shortcut' : 'app.change-shortcut';
+        const askAgain = shortcut.state === 'refused' || shortcut.state === 'unanswered';
+        this.shortcutButton.visible = askAgain || shortcut.state === 'ready';
+        this.shortcutButton.label = askAgain ? 'Ask Again' : 'Change…';
+        this.shortcutButton.actionName = askAgain ? 'app.ask-shortcut' : 'app.change-shortcut';
 
         const rows = [...describeStatus(keyboard, layout), describeOverlay(overlay)];
         while (this.rows.length > rows.length) {

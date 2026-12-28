@@ -5,6 +5,8 @@ import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
 
 const PORTAL = 'org.freedesktop.portal.Desktop';
+/** The process behind the portal in GNOME, which asks the user and holds the keys. */
+const BACKEND = 'org.freedesktop.impl.portal.desktop.gnome';
 const PORTAL_PATH = '/org/freedesktop/portal/desktop';
 const SHORTCUTS = 'org.freedesktop.portal.GlobalShortcuts';
 const REGISTRY = 'org.freedesktop.host.portal.Registry';
@@ -29,7 +31,8 @@ type Shortcuts = [id: string, details: { trigger_description?: string }][];
 export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated: null; number: number }> {
     private current: ShortcutStatus = { state: 'asking' };
     private bus: Gio.DBusConnection | null = null;
-    private watch = 0;
+    private watches: number[] = [];
+    private backendSeen = false;
     private session: string | null = null;
     /** The id of the shortcut in that session. */
     private bound = '';
@@ -67,8 +70,16 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
         this.bus.signal_subscribe(PORTAL, SHORTCUTS, null, PORTAL_PATH, null, Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _interface, name, details) =>
             this.onSignal(name, details.recursiveUnpack() as unknown[]),
         );
-        this.watch = Gio.bus_watch_name_on_connection(
-            this.bus,
+        const { bus } = this;
+        const watchBackend = Gio.bus_watch_name_on_connection(
+            bus,
+            BACKEND,
+            Gio.BusNameWatcherFlags.NONE,
+            () => (this.backendSeen = true),
+            () => this.onBackendGone(),
+        );
+        const watchPortal = Gio.bus_watch_name_on_connection(
+            bus,
             PORTAL,
             Gio.BusNameWatcherFlags.AUTO_START,
             () => {
@@ -84,6 +95,7 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
                 this.setStatus({ state: 'unavailable' });
             },
         );
+        this.watches = [watchBackend, watchPortal];
     }
 
     /** Asks for the shortcut, again if it was refused. */
@@ -104,6 +116,22 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
             this.emit('number', ++this.number);
             return status;
         });
+    }
+
+    /** The portal does not say it, and the keys are lost with it. */
+    private onBackendGone(): void {
+        if (!this.backendSeen) {
+            // It had not started yet.
+            return;
+        }
+        this.backendSeen = false;
+        if (this.current.state === 'ready') {
+            // Asking the portal starts it again, and it remembers what the user said.
+            this.ask();
+        } else if (this.current.state === 'asking') {
+            this.round++;
+            this.setStatus({ state: 'unanswered' });
+        }
     }
 
     private follow(work: (bus: Gio.DBusConnection) => Promise<ShortcutStatus>): void {
@@ -128,10 +156,7 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
 
     stop(): void {
         this.round++;
-        if (this.watch) {
-            Gio.bus_unwatch_name(this.watch);
-            this.watch = 0;
-        }
+        this.watches.splice(0).forEach(watch => Gio.bus_unwatch_name(watch));
         this.bus?.close(null, null);
         this.bus = null;
     }

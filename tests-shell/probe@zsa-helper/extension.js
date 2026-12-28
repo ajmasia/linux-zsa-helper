@@ -357,6 +357,17 @@ async function checkShortcut() {
     await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
     check('the new keys pin the overlay', await until(overlay));
 
+    // The process that holds the keys, found on the bus of this shell: the one of the real session is never touched.
+    const daemon = (method, name) => Gio.DBus.session.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
+        new GLib.Variant('(s)', [name]), null, Gio.DBusCallFlags.NONE, -1, null).recursiveUnpack()[0];
+    const pid = daemon('GetConnectionUnixProcessID', 'org.freedesktop.impl.portal.desktop.gnome');
+    GLib.spawn_command_line_sync(`kill ${pid}`);
+    await wait(3000);
+    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+    check('the keys go on working when the service of the desktop starts again', await until(() => !overlay()) && !dialog());
+    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+    await until(overlay);
+
     const shield = active =>
         Gio.DBus.session.call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver', 'org.gnome.ScreenSaver', 'SetActive',
             new GLib.Variant('(b)', [active]), null, Gio.DBusCallFlags.NONE, -1, null, null);
