@@ -241,7 +241,8 @@ async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
     check('the window opens', await until(() => windows().length === 1, 10000));
-    await wait(1500);
+    const message = 'Overlay: It cannot be shown: it needs XWayland, which is not available';
+    check('the window says that the overlay cannot be shown', await until(() => written('app', message) > 0));
     await screenshot('no-xwayland');
     GLib.file_set_contents(KEYBOARD, 'hold');
     await wait(500);

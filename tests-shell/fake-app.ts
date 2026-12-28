@@ -1,7 +1,9 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
 // none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
 // holds the key of a layer and `release` lets it go.
+import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
 import System from 'system';
 import { createApplication } from '../src/app/application.js';
 import { LayoutService } from '../src/layout/layout-service.js';
@@ -49,5 +51,24 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, follow);
 const application = createApplication({
     keyboard: { environment, timings: { retryDelaysMs: [100], hotplugSettleMs: 20 } },
     layouts: new LayoutService({ api, cache: new MemoryStore(), keymapp: async () => null }),
+});
+
+/** The rows of the window, as the user reads them. */
+function rows(widget: Gtk.Widget): string[] {
+    const found = widget instanceof Adw.ActionRow ? [`${widget.title}: ${widget.subtitle}`] : [];
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        found.push(...rows(child));
+    }
+    return found;
+}
+
+let said = '';
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+    const now = application.get_windows().flatMap(rows).join('\n');
+    if (now !== said) {
+        said = now;
+        print(now);
+    }
+    return GLib.SOURCE_CONTINUE;
 });
 System.exit(await application.runAsync([System.programInvocationName, ...ARGV]));
