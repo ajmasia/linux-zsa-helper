@@ -208,7 +208,12 @@ describe('OverlayModel', () => {
             expect(seen()).toEqual(['Symbols']);
         });
 
-        it.each([{ tap: { code: 'KC_LEFT_SHIFT' } }, { tap: { code: 'KC_LEFT_SHIFT' }, customLabel: 'Shift' }])(
+        it.each<Key>([
+            { tap: { code: 'KC_LEFT_SHIFT' } },
+            { tap: { code: 'KC_LEFT_SHIFT' }, customLabel: 'Shift' },
+            { hold: { code: 'KC_LEFT_SHIFT' } },
+            { tap: { code: 'KC_NO' }, hold: { code: 'KC_LEFT_SHIFT' } },
+        ])(
             'does not count a modifier as that key',
             modifier => {
                 const { rest, hold, press, release, seen } = setup(oneShot(modifier));

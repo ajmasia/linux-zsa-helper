@@ -130,7 +130,8 @@ export function resolveKeyLabel(layout: Layout, layer: number, keyIndex: number,
  * layer's own key turns it on again.
  */
 export function waitsForNextKey(layout: Layout, layer: number, keyIndex: number, base: number): boolean {
-    const code = effectiveKey(layout, layer, keyIndex, base)?.action.tap?.code;
+    const key = effectiveKey(layout, layer, keyIndex, base)?.action;
+    const code = (key && (workingTap(key) ?? key.hold))?.code;
     return code !== undefined && (code === 'OSL' || code === 'OSM' || MODIFIER_KEYCODES.has(code));
 }
 
@@ -158,8 +159,7 @@ function resolveKey(layout: Layout, key: Key): KeyLabel {
         return label;
     };
 
-    // A tap that does nothing leaves the key to what it does otherwise.
-    const tap = key.tap && !doesNothing(key.tap) ? key.tap : undefined;
+    const tap = workingTap(key);
     const primary = describe(tap ?? key.hold ?? key.tapHold ?? key.doubleTap);
     const secondaryAction = tap ? (key.hold ?? key.tapHold) : undefined;
     const secondary = describe(secondaryAction);
@@ -248,6 +248,11 @@ function labelIn<T>(labels: Readonly<Record<string, T>>, code: string): T | unde
 
 function doesNothing({ code }: Action): boolean {
     return NO_CODES.has(code) || TRANSPARENT_CODES.has(code);
+}
+
+/** A tap that does nothing leaves the key to what it does otherwise. */
+function workingTap({ tap }: Key): Action | undefined {
+    return tap && !doesNothing(tap) ? tap : undefined;
 }
 
 function customLabelKind(label: string): KeyLabelKind {
