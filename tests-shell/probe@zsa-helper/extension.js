@@ -908,6 +908,8 @@ async function checkFirstStart() {
     }
     show(false, 1);
     check('and hides, after changes in its first moments', await until(() => !overlay(), 2000));
+    show(true, 1);
+    check('and shows again', await until(overlay, 2000));
     alone.force_exit();
     settings.force_exit();
 }
