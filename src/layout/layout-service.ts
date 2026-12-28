@@ -12,6 +12,8 @@ export interface LayoutResult {
     source: LayoutSource;
     /** Why earlier sources failed; useful when `source` is `stale-cache`. */
     reasons: string[];
+    /** Why Oryx did not give it, if it was asked. */
+    downloadError: string | null;
     /** Why the downloaded layout could not be saved, if so. */
     notSaved: string | null;
 }
@@ -41,6 +43,7 @@ export class LayoutUnavailableError extends Error {
         readonly layoutId: string,
         readonly revisionId: string,
         readonly reasons: string[],
+        readonly downloadError: string | null = null,
     ) {
         super(`Layout ${layoutId}/${revisionId} is not available: ${reasons.join('; ')}`);
         this.name = 'LayoutUnavailableError';
@@ -76,6 +79,7 @@ export class LayoutService {
     async get(layoutId: string, revisionId: string, { forceRefresh = false } = {}): Promise<LayoutResult> {
         const cancellable = this.cancellable;
         const reasons: string[] = [];
+        let downloadError: string | null = null;
 
         const attempt = async (source: LayoutSource, load: () => Promise<unknown | null>): Promise<LayoutResult | null> => {
             try {
@@ -88,12 +92,15 @@ export class LayoutService {
                 if (layout.layoutId !== layoutId || (layout.revisionId !== revisionId && source !== 'stale-cache')) {
                     throw new Error(`it is another layout, ${layout.layoutId}/${layout.revisionId}`);
                 }
-                return { layout, source, reasons, notSaved: null };
+                return { layout, source, reasons, downloadError, notSaved: null };
             } catch (e) {
                 if (isCancelled(e)) {
                     throw e;
                 }
                 reasons.push(`${source}: ${errorMessage(e)}`);
+                if (source === 'oryx-api') {
+                    downloadError = errorMessage(e);
+                }
                 return null;
             }
         };
@@ -113,7 +120,7 @@ export class LayoutService {
             return { ...fromApi, notSaved: await this.store(layoutId, revisionId, fetched, cancellable) };
         }
         if (cached) {
-            return cached;
+            return { ...cached, downloadError };
         }
 
         const fromKeymapp = await attempt('keymapp', () => this.keymapp(revisionId, cancellable));
@@ -129,7 +136,7 @@ export class LayoutService {
             return stale;
         }
 
-        throw new LayoutUnavailableError(layoutId, revisionId, reasons);
+        throw new LayoutUnavailableError(layoutId, revisionId, reasons, downloadError);
     }
 
     /** Cancels requests in flight. The service can still be used afterwards. */

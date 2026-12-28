@@ -1,6 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from '../lib/gio.js';
-import { isNotFound } from '../lib/errors.js';
+import { isCancelled, isNotFound } from '../lib/errors.js';
+import { layoutFromOryxJson } from '../core/layout/from-oryx.js';
 import { assertValidIds, isValidHashId } from '../core/layout/oryx-query.js';
 
 /** Default location: ~/.local/share/zsa-helper/layouts. Not ~/.cache: it must last to work without a network. */
@@ -90,9 +91,15 @@ export class LayoutCache {
         enumerator.close(null);
 
         for (const { revisionId } of saved.sort((x, y) => y.modified - x.modified)) {
-            const json = await this.read(layoutId, revisionId, cancellable);
-            if (json !== null) {
+            try {
+                const json = await this.read(layoutId, revisionId, cancellable);
+                layoutFromOryxJson(json);
                 return { revisionId, json };
+            } catch (e) {
+                if (isCancelled(e)) {
+                    throw e;
+                }
+                // Damaged or unreadable: an older one may be fine.
             }
         }
         return null;

@@ -61,7 +61,7 @@ describe('describeStatus', () => {
 
 describe('describeStatus with a layout', () => {
     const layout = realLayout();
-    const loaded: LayoutStatus = { state: 'loaded', layout, source: 'oryx-api', refreshFailed: false, notSaved: null };
+    const loaded: LayoutStatus = { state: 'loaded', layout, source: 'oryx-api', refreshError: null, notSaved: null };
     const row = (title: string, status: LayoutStatus, keyboard = connected) => describeStatus(keyboard, status).find(r => r.title === title);
 
     it('names the layout, its revision, its source and the active layer', () => {
@@ -77,8 +77,8 @@ describe('describeStatus with a layout', () => {
     });
 
     it('says when it could not be downloaded again', () => {
-        const status = row('Layout', { ...loaded, source: 'cache', refreshFailed: true });
-        expect(status).toMatchObject({ value: expect.stringContaining('could not be reached'), level: 'warning' });
+        const status = row('Layout', { ...loaded, source: 'cache', refreshError: 'Oryx responded with HTTP 503' });
+        expect(status).toMatchObject({ value: expect.stringMatching(/saved copy.*HTTP 503/), level: 'warning' });
     });
 
     it('says when it could not be saved', () => {

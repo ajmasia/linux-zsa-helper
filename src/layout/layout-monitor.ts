@@ -3,11 +3,15 @@ import type { KeyboardStatus, LayoutStatus } from '../core/status.js';
 import { errorMessage, isCancelled } from '../lib/errors.js';
 import { LayoutService, LayoutUnavailableError } from './layout-service.js';
 
+type LoadedStatus = Extract<LayoutStatus, { state: 'loaded' }>;
+
 /** Keeps the layout flashed on the keyboard at hand, following the firmware the keyboard reports. */
 export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
     private current: LayoutStatus = { state: 'none' };
     /** Firmware the current status is about, e.g. `aOa9o/nlzDl9`. */
     private firmware: string | null = null;
+    /** Whether the keyboard went away since it reported that firmware. */
+    private away = false;
     private request = 0;
     /** The network came back during a request, which may have started without it. */
     private retryAfterLoading = false;
@@ -20,10 +24,19 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
         return this.current;
     }
 
-    /** Loads the layout when the keyboard reports another one, or the one in use is not the right one. */
+    /** Loads the layout when the keyboard reports another one, or returns and the right one could not be loaded. */
     follow({ firmware, oryxFirmware }: KeyboardStatus): void {
-        if (firmware === null || firmware === this.firmware) {
-            // While the keyboard is away its layout stays: it is most likely the same when it returns.
+        if (firmware === null) {
+            // The layout stays: it is most likely the same when the keyboard returns.
+            this.away = true;
+            return;
+        }
+        const returned = this.away;
+        this.away = false;
+        if (firmware === this.firmware) {
+            if (returned) {
+                this.retry();
+            }
             return;
         }
         this.firmware = firmware;
@@ -39,7 +52,7 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
     /** Downloads the layout again. */
     refresh(): void {
         if (this.current.state === 'loaded' || this.current.state === 'failed') {
-            void this.load(this.current.state === 'loaded' ? this.current.layout : null, true);
+            void this.load(this.current.state === 'loaded' ? this.current : null, true);
         }
     }
 
@@ -51,7 +64,7 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
             return;
         }
         // Keymapp's copy is the right revision, but it does not tell the Navigators.
-        const fallback = current.state === 'loaded' && (current.refreshFailed || current.source === 'stale-cache' || current.source === 'keymapp');
+        const fallback = current.state === 'loaded' && (current.refreshError !== null || current.source === 'stale-cache' || current.source === 'keymapp');
         if (current.state === 'failed' || fallback) {
             this.refresh();
         }
@@ -62,20 +75,25 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
         this.service.destroy();
     }
 
-    private async load(shown: Extract<LayoutStatus, { state: 'loading' }>['layout'], forceRefresh: boolean): Promise<void> {
+    private async load(previous: LoadedStatus | null, forceRefresh: boolean): Promise<void> {
         const [layoutId, revisionId] = this.firmware!.split('/') as [string, string];
         const request = ++this.request;
         this.retryAfterLoading = false;
-        this.setStatus({ state: 'loading', layout: shown });
+        this.setStatus({ state: 'loading', layout: previous?.layout ?? null });
         let status: LayoutStatus;
         try {
-            const { layout, source, notSaved } = await this.service.get(layoutId, revisionId, { forceRefresh });
-            status = { state: 'loaded', layout, source, refreshFailed: forceRefresh && source !== 'oryx-api', notSaved };
+            const { layout, source, downloadError, notSaved } = await this.service.get(layoutId, revisionId, { forceRefresh });
+            status = { state: 'loaded', layout, source, refreshError: forceRefresh ? downloadError : null, notSaved };
+            if (previous && previous.source !== 'stale-cache' && source === 'stale-cache') {
+                status = { ...previous, refreshError: downloadError };
+            }
         } catch (e) {
             if (isCancelled(e)) {
                 return;
             }
-            status = { state: 'failed', reasons: e instanceof LayoutUnavailableError ? e.reasons : [errorMessage(e)] };
+            const reasons = e instanceof LayoutUnavailableError ? e.reasons : [errorMessage(e)];
+            const refreshError = (e instanceof LayoutUnavailableError && e.downloadError) || errorMessage(e);
+            status = previous ? { ...previous, refreshError } : { state: 'failed', reasons };
         }
         if (request === this.request) {
             this.setStatus(status);

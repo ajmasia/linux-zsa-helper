@@ -109,7 +109,36 @@ describe('LayoutMonitor', () => {
         monitor.refresh();
         expect(monitor.status.state === 'loading' && monitor.status.layout?.revisionId).toBe('nlzDl9');
         await settled();
-        expect([revision(monitor.status), monitor.status.state === 'loaded' && monitor.status.refreshFailed]).toEqual(['nlzDl9 cache', true]);
+        expect([revision(monitor.status), monitor.status.state === 'loaded' && monitor.status.refreshError]).toEqual(['nlzDl9 cache', 'Could not connect']);
+    });
+
+    it('keeps a layout that was not saved when refreshing fails', async () => {
+        const { api, cache, monitor, settled } = setup();
+        cache.entries.set('aOa9o-oldRev1', fixture('oldRev1'));
+        cache.failWrites = true;
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await settled();
+        api.result = 'fail';
+        monitor.refresh();
+        await settled();
+        expect([revision(monitor.status), monitor.status.state === 'loaded' && monitor.status.refreshError]).toEqual(['nlzDl9 oryx-api', 'Could not connect']);
+        cache.entries.clear();
+        monitor.refresh();
+        await settled();
+        expect(revision(monitor.status)).toBe('nlzDl9 oryx-api');
+    });
+
+    it('tries again a layout that failed when the keyboard is plugged in again', async () => {
+        const { api, monitor, settled } = setup('fail');
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await settled();
+        api.result = 'ok';
+        monitor.follow({ ...flashed('aOa9o/nlzDl9'), layer: 1 });
+        expect(monitor.status.state).toBe('failed');
+        monitor.follow(INITIAL_STATUS);
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await settled();
+        expect(revision(monitor.status)).toBe('nlzDl9 oryx-api');
     });
 
     it('says why there is no layout', async () => {

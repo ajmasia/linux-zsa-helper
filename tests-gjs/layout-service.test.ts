@@ -137,7 +137,9 @@ describe('LayoutCache', () => {
         const cache = new LayoutCache(dir);
         await cache.write('aOa9o', 'first1', fixture('first1'), null);
         await sleep(1100); // modification times have one-second resolution on some file systems
-        GLib.file_set_contents(`${dir}/aOa9o-second2.json`, '{"layout":');
+        GLib.file_set_contents(`${dir}/aOa9o-broken1.json`, '{"layout":');
+        GLib.file_set_contents(`${dir}/aOa9o-notLayout.json`, '{}');
+        GLib.mkdir_with_parents(`${dir}/aOa9o-folder1.json`, 0o700);
         expect((await cache.latestFor('aOa9o', 'current', null))?.revisionId).toBe('first1');
     });
 
