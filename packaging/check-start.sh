@@ -21,4 +21,5 @@ sleep 4
 gapplication action dev.ajmasia.ZsaHelper quit
 wait "$app"
 START
-timeout 40 runuser -u "$1" -- env HOME="/home/$1" xvfb-run -a dbus-run-session -- bash /tmp/start.sh || { cat /tmp/app.log; exit 1; }
+timeout 40 runuser -u "$1" -- env HOME="/home/$1" xvfb-run -a dbus-run-session -- bash /tmp/start.sh >/tmp/start.log 2>&1 ||
+    { cat /tmp/start.log /tmp/app.log; exit 1; }

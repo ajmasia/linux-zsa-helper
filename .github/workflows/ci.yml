@@ -59,3 +59,14 @@ jobs:
       - run: pnpm deb
       - name: Install, start and remove it in a clean Debian
         run: docker run --rm -v "$PWD:/src:ro" debian:trixie bash -c '/src/packaging/debian/check.sh /src/build/*.deb'
+
+  arch:
+    name: Package for Arch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build, install, start and remove it in a clean Arch
+        run: docker run --rm -v "$PWD:/src:ro" archlinux /src/packaging/arch/check.sh
