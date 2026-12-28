@@ -1,6 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
-import { describeStatus, type KeyboardStatus, type StatusLevel } from '../core/status.js';
+import { describeStatus, type KeyboardStatus, type LayoutStatus, type StatusLevel } from '../core/status.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -9,18 +9,26 @@ const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }>
     pending: { icon: 'content-loading-symbolic', style: 'dim-label', name: 'Waiting' },
 };
 
-/** The window of the app: how the keyboard is. Closing it leaves the app running. */
+/** The window of the app: how the keyboard and its layout are. Closing it leaves the app running. */
 export class StatusWindow {
     private readonly window: Adw.ApplicationWindow;
     private readonly group = new Adw.PreferencesGroup({
         title: 'Status',
         description: 'ZSA Helper goes on running when you close this window. Open it again to come back here.',
     });
-    private rows: Adw.ActionRow[] = [];
+    private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
     constructor(application: Adw.Application) {
         const header = new Adw.HeaderBar();
         header.pack_start(new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' }));
+
+        this.group.headerSuffix = new Gtk.Button({
+            iconName: 'view-refresh-symbolic',
+            actionName: 'app.refresh-layout',
+            tooltipText: 'Download the layout again',
+            valign: Gtk.Align.CENTER,
+            cssClasses: ['flat'],
+        });
 
         const page = new Adw.PreferencesPage();
         page.add(this.group);
@@ -33,23 +41,31 @@ export class StatusWindow {
             title: 'ZSA Helper',
             content: view,
             defaultWidth: 560,
-            defaultHeight: 420,
+            defaultHeight: 560,
             hideOnClose: true,
         });
     }
 
-    show(status: KeyboardStatus): void {
-        for (const row of this.rows) {
-            this.group.remove(row);
+    show(keyboard: KeyboardStatus, layout: LayoutStatus): void {
+        const rows = describeStatus(keyboard, layout);
+        while (this.rows.length > rows.length) {
+            this.group.remove(this.rows.pop()!.row);
         }
-        this.rows = describeStatus(status).map(({ title, value, level }) => {
-            const row = new Adw.ActionRow({ title, subtitle: value, useMarkup: false, subtitleSelectable: true });
-            const { icon, style, name } = LEVELS[level];
-            const image = new Gtk.Image({ iconName: icon, tooltipText: name });
-            image.add_css_class(style);
+        while (this.rows.length < rows.length) {
+            const row = new Adw.ActionRow({ useMarkup: false, subtitleSelectable: true });
+            const image = new Gtk.Image();
             row.add_suffix(image);
             this.group.add(row);
-            return row;
+            this.rows.push({ row, image });
+        }
+        rows.forEach(({ title, value, level }, i) => {
+            const { row, image } = this.rows[i]!;
+            const { icon, style, name } = LEVELS[level];
+            row.title = title;
+            row.subtitle = value;
+            image.iconName = icon;
+            image.tooltipText = name;
+            image.cssClasses = [style];
         });
     }
 

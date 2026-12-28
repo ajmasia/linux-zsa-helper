@@ -2,17 +2,26 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
+import { LayoutMonitor } from '../layout/layout-monitor.js';
+import type { LayoutService } from '../layout/layout-service.js';
 import { StatusWindow } from './status-window.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
+
+/** What the app talks to; replaced by fakes in tests. */
+export interface ApplicationOptions {
+    keyboard?: VoyagerDeviceOptions;
+    layouts?: LayoutService;
+}
 
 /**
  * Builds the app. It runs in the background, with or without its window; starting it again shows
  * the window of the one already running.
  */
-export function createApplication(options: VoyagerDeviceOptions = {}): Adw.Application {
+export function createApplication({ keyboard: options, layouts: service }: ApplicationOptions = {}): Adw.Application {
     const application = new Adw.Application({ applicationId: APP_ID });
     const keyboard = new KeyboardMonitor(options);
+    const layouts = new LayoutMonitor(service);
     let window: StatusWindow | null = null;
 
     application.connect('startup', () => {
@@ -22,16 +31,37 @@ export function createApplication(options: VoyagerDeviceOptions = {}): Adw.Appli
         application.add_action(quit);
         application.set_accels_for_action('app.quit', ['<Control>q']);
 
-        keyboard.on('status', status => window?.show(status));
+        const refresh = new Gio.SimpleAction({ name: 'refresh-layout', enabled: false });
+        refresh.connect('activate', () => layouts.refresh());
+        application.add_action(refresh);
+
+        const update = () => {
+            const { state } = layouts.status;
+            refresh.enabled = keyboard.status.device === 'connected' && (state === 'loaded' || state === 'failed');
+            window?.show(keyboard.status, layouts.status);
+        };
+        keyboard.on('status', status => {
+            layouts.follow(status);
+            update();
+        });
+        layouts.on('status', update);
+        Gio.NetworkMonitor.get_default().connect('network-changed', (_monitor, available) => {
+            if (available) {
+                layouts.retry();
+            }
+        });
         keyboard.start();
     });
     application.connect('activate', () => {
         if (!window) {
             window = new StatusWindow(application);
-            window.show(keyboard.status);
+            window.show(keyboard.status, layouts.status);
         }
         window.present();
     });
-    application.connect('shutdown', () => keyboard.stop());
+    application.connect('shutdown', () => {
+        keyboard.stop();
+        layouts.stop();
+    });
     return application;
 }

@@ -29,6 +29,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
   the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
 - `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
   is tested with GJS (`tests-gjs/`).
+- Layouts come from the public API of Oryx, without an account, and are saved in
+  `~/.local/share/zsa-helper/layouts`. Tests never use the network.
 - Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or
   settings.
 
