@@ -240,12 +240,12 @@ describe('TrayIcon', () => {
             await shown(desktop, tray, view({}, { lines: ['my_layout'] }));
             const layout = await desktop.layout();
             expect(layout[2].filter(([, { visible }]) => visible !== false).map(([, { label, type }]) => label ?? type)).toEqual([
-                'my__layout', 'separator', 'Pin overlay', 'Show while a layer is active', 'Opacity and size…', 'separator',
+                'my__layout', 'separator', 'Pin overlay', 'Show while a layer is active', 'separator',
                 'Preferences…', 'Refresh Layout', 'separator', 'Quit ZSA Helper',
             ]);
-            await desktop.choose(labelled(layout, 'Opacity and size…')[0]);
+            await desktop.choose(labelled(layout, 'Show while a layer is active')[0]);
             await desktop.choose(labelled(layout, 'Pin overlay')[0]);
-            expect(actions).toEqual([{ type: 'look' }, { type: 'pin' }]);
+            expect(actions).toEqual([{ type: 'show-on-hold' }, { type: 'pin' }]);
         }));
 
     it('does nothing with an item that is off, or gone', () =>
@@ -275,7 +275,7 @@ describe('TrayIcon', () => {
             await shown(desktop, tray);
             expect((await desktop.layout(0))[2]).toEqual([]);
             const [, , items] = await desktop.layout(1, ['type']);
-            expect(items.length).toBe(12);
+            expect(items.length).toBe(11);
             expect(items.every(([, properties, children]) => children.length === 0 && Object.keys(properties).every(name => name === 'type'))).toBe(true);
             await expect(desktop.call('/MenuBar', MENU, 'GetLayout', new GLib.Variant('(iias)', [999, -1, []]))).toReject();
         }));

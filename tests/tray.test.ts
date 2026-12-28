@@ -116,7 +116,7 @@ describe('trayMenu', () => {
     it('has the content and the order of the panel of macOS', () => {
         expect(trayMenu(state).filter(({ hidden }) => !hidden).map(({ label }) => label)).toEqual([
             'A', 'B', null,
-            'Pin overlay (Alt+Super+K)', 'Show while a layer is active', 'Opacity and size…', null,
+            'Pin overlay (Alt+Super+K)', 'Show while a layer is active', null,
             'Preferences…', 'Refresh Layout', null,
             'Quit ZSA Helper',
         ]);

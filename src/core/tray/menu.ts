@@ -1,4 +1,4 @@
-export type TrayAction = { type: 'pin' | 'show-on-hold' | 'look' | 'preferences' | 'refresh' | 'quit' };
+export type TrayAction = { type: 'pin' | 'show-on-hold' | 'preferences' | 'refresh' | 'quit' };
 
 export interface MenuItem {
     /** Tells it from the rest of the menu, also after its label changes. */
@@ -25,7 +25,7 @@ export interface MenuState {
 /** The most that `statusLines` tells. */
 const MAX_LINES = 3;
 
-/** With the content and the order of the panel of the macOS app. */
+/** With the content and the order of the panel of the macOS app, but for its sliders, which a menu cannot have. */
 export function trayMenu(state: MenuState): MenuItem[] {
     return [
         // Always the same ones: GNOME adds the new ones late, once the menu is open.
@@ -45,8 +45,6 @@ export function trayMenu(state: MenuState): MenuItem[] {
             on: state.showOnHold,
             action: { type: 'show-on-hold' },
         },
-        // In a window, as the menu cannot have sliders.
-        { id: 'look', label: 'Opacity and size…', enabled: true, action: { type: 'look' } },
         separator('after-overlay'),
         { id: 'preferences', label: 'Preferences…', enabled: true, action: { type: 'preferences' } },
         { id: 'refresh', label: 'Refresh Layout', enabled: state.canRefresh, action: { type: 'refresh' } },

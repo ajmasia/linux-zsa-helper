@@ -12,8 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A button to go back to the default position and screen of the overlay. Status also tells the base layer and the version of the app.
 - Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is in use. The Quit
   button only shows when the icon of the top bar is not there to quit the app.
-- An icon in the top bar, dimmed while the keyboard is not connected. Its menu tells the state of the keyboard and the active layer, pins the overlay, opens two sliders for its
-  opacity and size, opens the preferences and quits the app; a double click opens the preferences. It can also show the active layer, with the icon or alone, or be hidden. GNOME
+- An icon in the top bar, dimmed while the keyboard is not connected. Its menu tells the state of the keyboard and the active layer, pins the overlay, opens the
+  preferences and quits the app; a double click opens the preferences. It can also show the active layer, with the icon or alone, or be hidden. GNOME
   only shows it with the AppIndicator extension, and the preferences say so when it is missing.
 - A package for Debian 13 and later. It gives access to the Voyager without more steps than plugging it in again.
 - An app that finds the ZSA Voyager and shows how it is: connected, missing, without permission to read
