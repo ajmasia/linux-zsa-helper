@@ -66,8 +66,16 @@ function setup() {
         load(isLoaded: boolean) {
             loaded = isLoaded;
         },
-        flash(titles: string[], { autoMouse, oneShot }: { autoMouse?: number; oneShot?: number } = {}) {
-            const keys = oneShot === undefined ? [] : [{ tap: { code: 'OSL', layer: oneShot } }];
+        /** The computer woke up, and the keyboard is paired again on the same connection. */
+        wake(layer: number) {
+            memory.forgetConnection();
+            update({ layer: null });
+            update({ protocol: 6 });
+            report(layer);
+        },
+        flash(titles: string[], { autoMouse, oneShot, tapToggle }: { autoMouse?: number; oneShot?: number; tapToggle?: number } = {}) {
+            const keys = [{ code: 'OSL', layer: oneShot }, { code: 'TT', layer: tapToggle }]
+                .flatMap(({ code, layer }) => (layer === undefined ? [] : [{ tap: { code, layer } }]));
             layout = {
                 ...real,
                 layers: titles.map((title, index) => ({ index, title, keys })),
@@ -143,6 +151,50 @@ describe('BaseLayerMemory', () => {
         unplug();
         connect();
         expect(asked).toEqual([4, 4]);
+    });
+
+    it('does not lose it either when a layer is held after that', () => {
+        const { connect, press, release, rest, unplug, asked } = rested();
+        connect();
+        press();
+        rest(2);
+        release();
+        rest(0);
+        unplug();
+        connect();
+        expect(asked).toEqual([4, 4]);
+    });
+
+    it('brings back the layer after suspending, when the keyboard lost its power but not its connection', () => {
+        const { connect, rest, wait, wake, asked } = setup();
+        connect();
+        rest(4);
+        wake(0);
+        expect(asked).toEqual([4]);
+        wait();
+        wake(0);
+        expect(asked).toEqual([4, 4]);
+    });
+
+    it('does nothing after suspending when the keyboard goes on where it was', () => {
+        const { connect, rest, wait, wake, asked } = setup();
+        connect();
+        rest(4);
+        wake(4);
+        wait();
+        rest(0);
+        wake(0);
+        expect(asked).toEqual([]);
+    });
+
+    it('remembers a layer that stays after some taps', () => {
+        const { flash, connect, rest, unplug, asked } = setup();
+        flash(['Base', 'Num', 'Tapped'], { tapToggle: 2 });
+        connect();
+        rest(2);
+        unplug();
+        connect();
+        expect(asked).toEqual([2]);
     });
 
     it('forgets held layers and the one of the Navigator', () => {

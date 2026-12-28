@@ -1117,6 +1117,9 @@ async function checkBaseLayer() {
         await wait(50);
     }
     check('only once, and without showing the overlay', asked() === 1 && !shown);
+    GLib.file_set_contents(KEYBOARD, 'suspend-off');
+    check('and again when it lost its power while the computer was suspended', await until(() => asked() === 2));
+    await wait(500);
     quit();
     await until(() => !app.running);
     GLib.file_set_contents(KEYBOARD, 'voyager');

@@ -1,10 +1,11 @@
 import { Emitter } from '../core/emitter.js';
 import type { KeyEvent } from '../core/overlay/model.js';
+import { LAYER_ON_PAIRING_PROTOCOL } from '../core/oryx/commands.js';
 import { INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../core/status.js';
 import { VoyagerDevice, type DeviceState, type VoyagerDeviceOptions } from './voyager-device.js';
 
 /** Follows the keyboard and keeps its status up to date, for the window to show. */
-export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent; resume: null }> {
+export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent; resume: null; 'pair-again': null }> {
     private readonly device: VoyagerDevice;
     private current = INITIAL_STATUS;
 
@@ -18,6 +19,13 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: Ke
         this.device.on('keydown', place => this.onPress({ ...place, down: true }));
         this.device.on('keyup', place => this.onPress({ ...place, down: false }));
         this.device.on('resume', () => this.emit('resume', null));
+        this.device.on('pair-again', () => {
+            this.emit('pair-again', null);
+            if ((this.current.protocol ?? 0) >= LAYER_ON_PAIRING_PROTOCOL) {
+                // It says its layer again, which is another one if it lost its power.
+                this.update({ layer: null });
+            }
+        });
         this.device.on('warning', lastError => {
             console.warn(`[zsa-helper] ${lastError}`);
             this.update({ lastError });

@@ -30,6 +30,8 @@ export interface DeviceEvents extends Record<string, unknown> {
     protocol: number;
     /** The computer woke up: what happened meanwhile, such as the release of a key, may be lost. */
     resume: null;
+    /** It is being paired again on the same connection, some time after waking up. */
+    'pair-again': null;
     warning: string;
 }
 
@@ -326,6 +328,7 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         this.retryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.timings.resumeSettleMs, () => {
             this.retryTimer = 0;
             if (this.state.status === 'connected') {
+                this.emit('pair-again', null);
                 this.handshake().catch(e => {
                     if (!isCancelled(e)) {
                         this.disconnected();

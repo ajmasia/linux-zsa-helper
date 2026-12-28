@@ -16,6 +16,9 @@ export type OryxCommand =
     | typeof CMD_SET_LAYER
     | typeof CMD_GET_PROTOCOL_VERSION;
 
+/** The first one that says the active layer when it is paired, and not only when it changes. */
+export const LAYER_ON_PAIRING_PROTOCOL = 6;
+
 /** Protocol versions this app has been tested against. */
 export const SUPPORTED_PROTOCOL_VERSIONS: readonly number[] = [4, 5, 6];
 

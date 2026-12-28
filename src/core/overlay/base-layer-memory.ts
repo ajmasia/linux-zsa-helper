@@ -1,4 +1,5 @@
 import type { Layout } from '../layout/model.js';
+import { LAYER_ON_PAIRING_PROTOCOL } from '../oryx/commands.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 
 /** With its name, because another revision of the layout may have it in another place. */
@@ -14,9 +15,6 @@ export interface RememberedLayersStore {
     read(): RememberedLayers;
     write(layers: RememberedLayers): void;
 }
-
-/** Older firmware does not say its layer on connecting, only when it changes. */
-const MIN_PROTOCOL = 6;
 
 /**
  * Remembers the layer the keyboard rests on, by layout, and turns it on again when the keyboard returns:
@@ -41,13 +39,11 @@ export class BaseLayerMemory {
     /** `resting`: the layer the keyboard was seen resting on, or null until it does. */
     update(keyboard: KeyboardStatus, status: LayoutStatus, resting: number | null): void {
         if (keyboard.device !== 'connected') {
-            this.returned = false;
-            this.early.clear();
-            this.asked = false;
+            this.forgetConnection();
             return;
         }
         const { protocol, layer: active } = keyboard;
-        if (protocol === null || protocol < MIN_PROTOCOL || active === null) {
+        if (protocol === null || protocol < LAYER_ON_PAIRING_PROTOCOL || active === null) {
             return;
         }
         const layout = flashedLayout(keyboard, status);
@@ -58,10 +54,10 @@ export class BaseLayerMemory {
             }
             return;
         }
-        if (active !== first) {
+        const temporary = temporaryLayers(layout);
+        if (active !== first && !temporary.has(active)) {
             this.asked = false;
         }
-        const temporary = temporaryLayers(layout);
         // The keyboard does not tell about keys pressed since before connecting, so one may be holding a layer.
         const chosen = resting === active && !temporary.has(active) ? resting : null;
         const layer = this.returned ? null : this.layerToBringBack(layout, first, active, chosen, temporary);
@@ -73,6 +69,13 @@ export class BaseLayerMemory {
             // While asked, it rests on its first layer, which is not what the user chose.
             this.remember(layout, chosen);
         }
+    }
+
+    /** Also after suspending: the keyboard may have lost its power, even when its connection goes on. */
+    forgetConnection(): void {
+        this.returned = false;
+        this.early.clear();
+        this.asked = false;
     }
 
     private layerToBringBack(layout: Layout, first: number, active: number, chosen: number | null, temporary: ReadonlySet<number>): number | null {
@@ -122,8 +125,8 @@ function findLayer({ layers }: Layout, { index, title }: RememberedLayer): numbe
     return named.find(layer => layer.index === index)?.index ?? (named.length === 1 ? named[0]!.index : null);
 }
 
-/** What keys do to turn a layer on to stay. */
-const STAYING: ReadonlySet<string> = new Set(['TG', 'TO', 'DF', 'PDF']);
+/** What keys do to turn a layer on to stay. `TT` does after some taps. */
+const STAYING: ReadonlySet<string> = new Set(['TG', 'TO', 'TT', 'DF', 'PDF']);
 
 /** Layers that keys, or a Navigator, only turn on for a while. */
 function temporaryLayers({ layers, navigators }: Layout): Set<number> {

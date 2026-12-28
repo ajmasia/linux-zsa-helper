@@ -1,6 +1,7 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
 // none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
 // holds the key of a layer and `release` lets it go; `rest` turns that layer on to stay, and `rest-last` the last one. `suspend` loses the release of a letter.
+// `suspend-off` also takes its power, but not its connection: it starts on its first layer.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -36,6 +37,21 @@ function follow(): boolean {
         if (wanted !== state) {
             state = wanted;
             environment.last.push(report(0x05, wanted === 'rest' ? 1 : 4, 0xfe));
+        }
+    } else if (wanted === 'suspend-off') {
+        if (wanted !== state) {
+            state = wanted;
+            const { written } = environment.last;
+            const before = written.length;
+            environment.resume!();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+                // It answers once it is paired.
+                if (!written.slice(before).some(sent => sent[1] === 0x01)) {
+                    return GLib.SOURCE_CONTINUE;
+                }
+                environment.last.push(report(0x05, 0, 0xfe));
+                return GLib.SOURCE_REMOVE;
+            });
         }
     } else if (wanted === 'suspend') {
         if (wanted !== state) {
