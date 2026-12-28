@@ -45,6 +45,7 @@ const POSITION_NAMES: Record<Position, string> = {
 
 const TOP_BAR_NAMES: Record<TopBarStyle, string> = {
     icon: 'Icon',
+    layer: 'Active layer',
     'icon-and-layer': 'Icon and active layer',
     hidden: 'Nothing',
 };

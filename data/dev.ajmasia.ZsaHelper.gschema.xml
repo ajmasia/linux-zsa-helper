@@ -66,12 +66,13 @@
     <key name="top-bar" type="s">
       <choices>
         <choice value="icon"/>
+        <choice value="layer"/>
         <choice value="icon-and-layer"/>
         <choice value="hidden"/>
       </choices>
       <default>'icon'</default>
       <summary>Top bar</summary>
-      <description>What the top bar shows: the icon, also the name of the active layer, or nothing.</description>
+      <description>What the top bar shows: the icon, the name of the active layer, both or nothing.</description>
     </key>
     <key name="shortcut-refused" type="b">
       <default>false</default>
