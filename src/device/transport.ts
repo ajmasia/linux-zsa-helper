@@ -23,10 +23,26 @@ export class PermissionDeniedError extends Error {
 export interface DeviceEnvironment {
     find(cancellable: Gio.Cancellable | null): Promise<RawHidDevice | null>;
     open(path: string, cancellable: Gio.Cancellable | null): Promise<HidConnection>;
-    /** Calls `onAdded` when a hidraw node appears or changes; returns a function that stops watching. */
-    watchHotplug(onAdded: () => void): () => void;
+    /** Calls `onChange` when a hidraw node appears, changes or goes away; returns a function that stops watching. */
+    watchHotplug(onChange: () => void): () => void;
     /** Calls `onResume` after the system resumes from suspend; returns a function that stops watching. */
     watchResume(onResume: () => void): () => void;
+}
+
+const HIDRAW_CHANGES = [Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.ATTRIBUTE_CHANGED, Gio.FileMonitorEvent.DELETED];
+
+/** Calls `onChange` when a hidraw node of `dir` appears, changes or goes away; returns a function that stops watching. */
+export function watchHidraw(dir: Gio.File, onChange: () => void): () => void {
+    const monitor = dir.monitor_directory(Gio.FileMonitorFlags.NONE, null);
+    const handler = monitor.connect('changed', (_monitor, file, _other, type) => {
+        if (file.get_basename()?.startsWith('hidraw') && HIDRAW_CHANGES.includes(type)) {
+            onChange();
+        }
+    });
+    return () => {
+        monitor.disconnect(handler);
+        monitor.cancel();
+    };
 }
 
 /** The real environment: sysfs discovery, hidraw through Gio, /dev monitoring and logind. */
@@ -64,19 +80,7 @@ export const systemEnvironment: DeviceEnvironment = {
         };
     },
 
-    watchHotplug(onAdded) {
-        const monitor = Gio.File.new_for_path('/dev').monitor_directory(Gio.FileMonitorFlags.NONE, null);
-        const handler = monitor.connect('changed', (_monitor, file, _other, type) => {
-            const name = file.get_basename() ?? '';
-            if (name.startsWith('hidraw') && (type === Gio.FileMonitorEvent.CREATED || type === Gio.FileMonitorEvent.ATTRIBUTE_CHANGED)) {
-                onAdded();
-            }
-        });
-        return () => {
-            monitor.disconnect(handler);
-            monitor.cancel();
-        };
-    },
+    watchHotplug: onChange => watchHidraw(Gio.File.new_for_path('/dev'), onChange),
 
     watchResume(onResume) {
         const subscription = Gio.DBus.system.signal_subscribe(
