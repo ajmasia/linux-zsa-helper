@@ -18,7 +18,10 @@ export interface KeyEvent {
 interface ActiveLayer {
     layout: Layout;
     layer: number;
+    /** On which the overlay hides. */
     base: number;
+    /** The one that the keyboard uses for transparent keys, whatever is chosen. */
+    resting: number;
 }
 
 /** When a layer shows the overlay on its own. Pinned, it shows them all. */
@@ -162,7 +165,7 @@ export class OverlayModel {
             // What the key does is not known yet.
             return false;
         }
-        return index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.base);
+        return index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.resting);
     }
 
     private activeLayer(): ActiveLayer | null {
@@ -170,8 +173,9 @@ export class OverlayModel {
         if (!this.layout || !first) {
             return null;
         }
-        const base = this.chosenBase(this.layout) ?? this.baseLayer.base ?? first.index;
-        return { layout: this.layout, layer: this.layer ?? base, base };
+        const resting = this.baseLayer.base ?? first.index;
+        const base = this.chosenBase(this.layout) ?? resting;
+        return { layout: this.layout, layer: this.layer ?? base, base, resting };
     }
 
     /** Another revision of the layout may not have that layer. */
@@ -210,12 +214,12 @@ export class OverlayModel {
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
-        const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.base !== shown.base);
+        const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.resting !== shown.resting);
         // While hidden or about to hide it keeps the last layer, so the base one never flashes.
         const redraw = visible && !leaving && changed;
         if (redraw) {
             this.shown = active;
-            this.scene = sceneFor(active.layout, active.layer, active.base);
+            this.scene = sceneFor(active.layout, active.layer, active.resting);
         }
         // While hidden there is nothing to light up, and nothing to tell.
         const pressed = visible && this.lightKeys ? this.pressedKeys() : [];

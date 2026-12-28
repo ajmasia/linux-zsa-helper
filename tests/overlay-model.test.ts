@@ -526,6 +526,16 @@ describe('OverlayModel', () => {
             expect([model.base, model.knownBase, model.resting]).toEqual([1, 1, 2]);
         });
 
+        it('labels a transparent place with what the keyboard does', () => {
+            const letter = (code: string) => ({ [LETTER_INDEX]: { tap: { code } } });
+            const { model, rest, hold, states } = setup(makeLayout({ 0: letter('KC_A'), 1: letter('KC_B'), 3: letter('KC_TRANSPARENT') }));
+            model.setRules(chosen(1));
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(states.at(-1)!.scene!.labels[LETTER_INDEX]).toMatchObject({ main: 'A', inherited: true });
+        });
+
         it('follows the change at once', () => {
             const { model, rest, seen } = setup();
             rest(2);
