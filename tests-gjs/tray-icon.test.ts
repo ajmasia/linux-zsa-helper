@@ -12,7 +12,7 @@ const MENU = 'com.canonical.dbusmenu';
 const WATCHER_INTERFACE = `<node><interface name="${WATCHER}"><method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method></interface></node>`;
 
 const STATE: MenuState = { lines: ['ZSA Voyager connected'], pinned: false, shortcut: '', showOnHold: true, opacity: 0.9, scale: 1, canRefresh: true };
-const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
+const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, problem: '', layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
 
 type Layout = [id: number, properties: Record<string, unknown>, children: Layout[]];
 
@@ -106,11 +106,15 @@ const labelled = (layout: Layout, label: string) => layout[2].find(([, propertie
 describe('TrayIcon', () => {
     it('shows the icon, dimmed without the keyboard', () =>
         withDesktop(async (desktop, tray) => {
-            await shown(desktop, tray, view({ connected: false }));
+            await shown(desktop, tray, view({ connected: false, problem: 'Looking for your ZSA keyboard…' }));
             const before = await desktop.read();
             expect(before.Status).toBe('Active');
             expect(before.IconName).toBe('dev.test-disconnected-symbolic');
-            expect(before.IconAccessibleDesc).toBe('ZSA Helper, keyboard not connected');
+            expect(before.IconAccessibleDesc).toBe('ZSA Helper. Looking for your ZSA keyboard…');
+            tray.show(view({ connected: false, problem: 'No permission to read the ZSA Voyager' }));
+            await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the other problem');
+            expect((await desktop.read()).IconAccessibleDesc).toBe('ZSA Helper. No permission to read the ZSA Voyager');
+            desktop.signals.length = 0;
             tray.show(view());
             await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the change');
             expect((await desktop.read()).IconName).toBe('dev.test-symbolic');

@@ -66,11 +66,15 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             tray.hide();
             return;
         }
+        const lines = statusLines(keyboard.status, layouts.status);
+        const connected = keyboard.status.device === 'connected';
         tray.show({
-            connected: keyboard.status.device === 'connected',
+            connected,
+            // The last line is the one that tells what is wrong.
+            problem: connected ? '' : lines.at(-1)!,
             layer: style === 'icon-and-layer' ? layer.current : null,
             menu: trayMenu({
-                lines: statusLines(keyboard.status, layouts.status),
+                lines,
                 pinned: model.pinned,
                 shortcut: shortcutKeys(shortcut.status, acceleratorLabel),
                 showOnHold: settings.get_boolean('show-on-hold'),
@@ -205,11 +209,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     });
     application.connect('shutdown', () => {
         shortcut.stop();
-        tray.hide();
-        layer.stop();
         keyboard.stop();
         layouts.stop();
         model.stop();
+        // After what changes it, which would show it again.
+        tray.hide();
+        layer.stop();
         locks.follow(false);
         overlay.stop();
     });

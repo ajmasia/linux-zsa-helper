@@ -36,6 +36,8 @@ const LOCAL_ICONS = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_fr
 
 export interface TrayView {
     connected: boolean;
+    /** Why it is not, for who cannot see that the icon is dimmed. */
+    problem: string;
     /** Shown next to the icon, or null for the icon alone. */
     layer: string | null;
     menu: readonly MenuItem[];
@@ -51,7 +53,7 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
     private item: Gio.DBusExportedObject | null = null;
     private menu: DBusMenu | null = null;
     private watch = 0;
-    private view: TrayView = { connected: false, layer: null, menu: [] };
+    private view: TrayView = { connected: false, problem: '', layer: null, menu: [] };
 
     constructor(
         private readonly appId: string,
@@ -74,7 +76,7 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
             return;
         }
         this.menu.show(view.menu);
-        if (view.connected !== before.connected || view.layer !== before.layer) {
+        if (view.connected !== before.connected || view.problem !== before.problem || view.layer !== before.layer) {
             // Also for its description, which names the layer.
             this.item.emit_signal('NewIcon', new GLib.Variant('()', []));
         }
@@ -169,8 +171,8 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
     }
 
     get IconAccessibleDesc(): string {
-        const { connected, layer } = this.view;
-        return `ZSA Helper${!connected ? ', keyboard not connected' : layer !== null ? `, layer ${layer}` : ''}`;
+        const { connected, problem, layer } = this.view;
+        return `ZSA Helper${!connected ? `. ${problem}` : layer !== null ? `, layer ${layer}` : ''}`;
     }
 
     get Menu(): string {

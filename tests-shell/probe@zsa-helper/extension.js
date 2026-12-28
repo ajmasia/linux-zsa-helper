@@ -765,8 +765,17 @@ async function checkTray() {
     await wait(3000);
     check('only once', Object.values(Main.panel.statusArea).filter(area => area?._indicator?.id === APP_ID).length === 1);
     await open();
+    let connections = 0;
+    const listening = Gio.DBus.session.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', null, null, Gio.DBusSignalFlags.NONE,
+        (_bus, _sender, _path, _interface, _name, details) => {
+            const [name, before] = details.recursiveUnpack();
+            connections += name.startsWith(':') && before === '' ? 1 : 0;
+        });
     await click(item('Quit ZSA Helper'));
     check('it quits the app, and well', await until(app.endedWell));
+    await wait(300);
+    Gio.DBus.session.signal_unsubscribe(listening);
+    check(`the icon does not start again while the app ends (${connections})`, connections === 0);
     check('the icon goes with the app', await until(() => !icon()));
     app.force_exit();
 }
