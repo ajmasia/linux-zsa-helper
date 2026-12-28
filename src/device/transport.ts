@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
 import { findZsaRawHid, type RawHidDevice } from './discovery.js';
 
@@ -83,7 +84,14 @@ export const systemEnvironment: DeviceEnvironment = {
     watchHotplug: onChange => watchHidraw(Gio.File.new_for_path('/dev'), onChange),
 
     watchResume(onResume) {
-        const subscription = Gio.DBus.system.signal_subscribe(
+        let system: Gio.DBusConnection;
+        try {
+            ({ system } = Gio.DBus);
+        } catch (e) {
+            console.warn(`[zsa-helper] cannot know when the computer resumes: ${errorMessage(e)}`);
+            return () => {};
+        }
+        const subscription = system.signal_subscribe(
             'org.freedesktop.login1',
             'org.freedesktop.login1.Manager',
             'PrepareForSleep',
@@ -97,6 +105,6 @@ export const systemEnvironment: DeviceEnvironment = {
                 }
             },
         );
-        return () => Gio.DBus.system.signal_unsubscribe(subscription);
+        return () => system.signal_unsubscribe(subscription);
     },
 };
