@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeOverlay, describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
+import { describeOverlay, describeShortcut, describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
 import { realLayout } from './helpers.js';
 
 const connected: KeyboardStatus = {
@@ -113,5 +113,30 @@ describe('isVoyager', () => {
         expect(isVoyager(0x1977)).toBe(true);
         expect(isVoyager(0x1969)).toBe(false);
         expect(isVoyager(null)).toBe(false);
+    });
+});
+
+describe('describeShortcut', () => {
+    const label = (accelerator: string) => `[${accelerator}]`;
+
+    it('shows the keys in use', () => {
+        expect(describeShortcut({ state: 'ready', trigger: 'Press <Alt><Super>k', stale: false }, label)).toBe('[<Alt><Super>k]');
+        expect(describeShortcut({ state: 'ready', trigger: 'Press F9', stale: false }, label)).toBe('[F9]');
+    });
+
+    it('shows what the desktop says when it cannot be read', () => {
+        expect(describeShortcut({ state: 'ready', trigger: 'Meta+Alt+K', stale: false }, () => '')).toBe('Meta+Alt+K');
+        expect(describeShortcut({ state: 'ready', trigger: '', stale: false }, label)).toContain('no keys');
+    });
+
+    it('warns about keys changed outside the app', () => {
+        expect(describeShortcut({ state: 'ready', trigger: 'Press F9', stale: true }, label)).toMatch(/^\[F9\]\. .*log out/);
+    });
+
+    it('says why there is none', () => {
+        const states = ['asking', 'refused', 'not-installed', 'unavailable'] as const;
+        const texts = states.map(state => describeShortcut({ state }, label));
+        expect(new Set(texts).size).toBe(states.length);
+        expect(texts[1]).toContain('did not allow');
     });
 });

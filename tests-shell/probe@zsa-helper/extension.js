@@ -36,6 +36,8 @@ const windows = () => global.get_window_actors().map(actor => actor.meta_window)
 function launch() {
     const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
     launcher.setenv('ZSA_FAKE_KEYBOARD', KEYBOARD, true);
+    // What an earlier start wrote would be read again.
+    GLib.unlink(`${OUT}/app.log`);
     launcher.set_stdout_file_path(`${OUT}/app.log`);
     launcher.set_stderr_file_path(`${OUT}/app.err`);
     const app = launcher.spawnv(['gjs', '-m', APP]);
@@ -44,10 +46,11 @@ function launch() {
     return app;
 }
 
-function quit() {
+function activate(action) {
     Gio.DBus.session.call(APP_ID, `/${APP_ID.replaceAll('.', '/')}`, 'org.gtk.Actions', 'Activate',
-        new GLib.Variant('(sava{sv})', ['quit', [], {}]), null, Gio.DBusCallFlags.NONE, -1, null, null);
+        new GLib.Variant('(sava{sv})', [action, [], {}]), null, Gio.DBusCallFlags.NONE, -1, null, null);
 }
+const quit = () => activate('quit');
 
 async function screenshot(name) {
     const stream = Gio.File.new_for_path(`${OUT}/${name}.png`).replace(null, false, Gio.FileCreateFlags.NONE, null);
@@ -273,6 +276,123 @@ async function checkOverlay() {
     processes.forEach(process => process.force_exit());
 }
 
+const now = () => GLib.get_monotonic_time();
+
+/** What the checks of the shortcut need: the dialog of GNOME, a mouse and the keys. */
+function shortcutTools() {
+    GLib.spawn_command_line_sync('dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE');
+    const seat = Clutter.get_default_backend().get_default_seat();
+    const pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    const typist = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    const click = async (x, y) => {
+        pointer.notify_absolute_motion(now(), x, y);
+        await wait(150);
+        pointer.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
+        await wait(40);
+        pointer.notify_button(now(), 1, Clutter.ButtonState.RELEASED);
+        await wait(250);
+    };
+    const press = async (...keys) => {
+        for (const key of keys) {
+            typist.notify_keyval(now(), key, Clutter.KeyState.PRESSED);
+            await wait(40);
+        }
+        for (const key of keys.reverse()) {
+            typist.notify_keyval(now(), key, Clutter.KeyState.RELEASED);
+            await wait(40);
+        }
+        await wait(200);
+    };
+    const dialog = () => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'Add Keyboard Shortcuts');
+    return { click, press, dialog };
+}
+
+const says = text => until(() => written('app', `Pin the overlay: ${text}`) > 0);
+
+async function checkShortcut() {
+    const { click, press, dialog } = shortcutTools();
+    const shortcut = () => press(Clutter.KEY_Super_L, Clutter.KEY_Alt_L, Clutter.KEY_k);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    let app = launch();
+    const question = await until(dialog, 10000);
+    check('the desktop asks for the shortcut', question);
+    await wait(700);
+    const frame = question.get_frame_rect();
+    await click(frame.x + frame.width - 37, frame.y + 22);
+    check('the window shows the keys', await says('Alt+Super+K'));
+    await screenshot('shortcut');
+
+    const target = openTarget('wayland');
+    const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    await wait(500);
+    other.activate(global.get_current_time());
+    check('control: another app has the focus and there is no overlay', await until(() => global.display.focus_window === other) && !overlay());
+    await shortcut();
+    check('the shortcut pins the overlay on the base layer from another app', await until(overlay));
+    check('the other app does not get its key', written('wayland', 'press') === 0 && global.display.focus_window === other);
+    await wait(300);
+    await screenshot('pinned');
+    await shortcut();
+    check('the shortcut unpins it', await until(() => !overlay()));
+
+    activate('change-shortcut');
+    const change = await until(dialog, 8000);
+    check('the desktop asks for other keys', change);
+    await wait(700);
+    const { x, y, width } = change.get_frame_rect();
+    await click(x + width - 40, y + 157);
+    await wait(700);
+    // The desktop asks if its own window may take every key, and then waits for them.
+    await press(Clutter.KEY_Return);
+    await wait(600);
+    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+    await wait(500);
+    await click(x + width - 90, y + 22);
+    await wait(700);
+    await click(x + width - 37, y + 22);
+    check('the window shows the new keys', await says('Ctrl+F9'));
+    await shortcut();
+    await wait(300);
+    check('the old keys do nothing', !overlay());
+    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+    check('the new keys pin the overlay', await until(overlay));
+
+    quit();
+    await until(() => !app.running);
+    app = launch();
+    await until(() => windows().length === 1, 10000);
+    check('it does not ask on the next start', await says('Ctrl+F9') && !dialog());
+    quit();
+    check('quitting ends the app', await until(() => !app.running));
+    app.force_exit();
+    target.force_exit();
+}
+
+async function checkRefusedShortcut() {
+    const { click, dialog } = shortcutTools();
+    const refused = 'The desktop did not allow the shortcut';
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    let app = launch();
+    const question = await until(dialog, 10000);
+    await wait(700);
+    const frame = question.get_frame_rect();
+    await click(frame.x + 45, frame.y + 22);
+    check('the window says that it was refused', await says(refused));
+    await screenshot('refused');
+    quit();
+    await until(() => !app.running);
+    app = launch();
+    await until(() => windows().length === 1, 10000);
+    await says(refused);
+    await wait(1500);
+    check('it does not ask again on the next start', written('app', `Pin the overlay: ${refused}`) > 0 && !dialog());
+    activate('ask-shortcut');
+    check('it asks when the user wants to', await until(dialog, 8000));
+    quit();
+    check('quitting ends the app', await until(() => !app.running));
+    app.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -291,7 +411,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 export default class {

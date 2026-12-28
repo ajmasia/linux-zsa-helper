@@ -1,7 +1,16 @@
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
-import { describeOverlay, describeStatus, type KeyboardStatus, type LayoutStatus, type OverlayStatus, type StatusLevel } from '../core/status.js';
+import {
+    describeOverlay,
+    describeShortcut,
+    describeStatus,
+    type KeyboardStatus,
+    type LayoutStatus,
+    type OverlayStatus,
+    type ShortcutStatus,
+    type StatusLevel,
+} from '../core/status.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -17,6 +26,8 @@ export class StatusWindow {
         title: 'Status',
         description: 'ZSA Helper goes on running when you close this window. Open it again to come back here.',
     });
+    private readonly shortcut = new Adw.ActionRow({ title: 'Pin the overlay', useMarkup: false });
+    private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
     constructor(application: Adw.Application, settings: Gio.Settings) {
@@ -34,6 +45,8 @@ export class StatusWindow {
         const page = new Adw.PreferencesPage();
         page.add(this.group);
         const overlay = new Adw.PreferencesGroup({ title: 'Overlay' });
+        this.shortcut.add_suffix(this.shortcutButton);
+        overlay.add(this.shortcut);
         const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent, but while the overlay is visible other X11 apps could see which keys are lit' });
         settings.bind('light-pressed-keys', lightKeys, 'active', Gio.SettingsBindFlags.DEFAULT);
         overlay.add(lightKeys);
@@ -47,12 +60,20 @@ export class StatusWindow {
             title: 'ZSA Helper',
             content: view,
             defaultWidth: 560,
-            defaultHeight: 720,
+            defaultHeight: 760,
             hideOnClose: true,
         });
     }
 
-    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus): void {
+    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus): void {
+        this.shortcut.subtitle = describeShortcut(shortcut, accelerator => {
+            const [ok, key, modifiers] = Gtk.accelerator_parse(accelerator);
+            return ok ? Gtk.accelerator_get_label(key, modifiers) : '';
+        });
+        this.shortcutButton.visible = shortcut.state === 'ready' || shortcut.state === 'refused';
+        this.shortcutButton.label = shortcut.state === 'refused' ? 'Ask Again' : 'Change…';
+        this.shortcutButton.actionName = shortcut.state === 'refused' ? 'app.ask-shortcut' : 'app.change-shortcut';
+
         const rows = [...describeStatus(keyboard, layout), describeOverlay(overlay)];
         while (this.rows.length > rows.length) {
             this.group.remove(this.rows.pop()!.row);

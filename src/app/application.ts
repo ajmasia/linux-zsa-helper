@@ -7,6 +7,7 @@ import { LockLights } from '../device/lock-lights.js';
 import { LayoutMonitor } from '../layout/layout-monitor.js';
 import type { LayoutService } from '../layout/layout-service.js';
 import { glibScheduler } from '../lib/scheduler.js';
+import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
 import { openSettings } from './settings.js';
 import { StatusWindow } from './status-window.js';
@@ -36,8 +37,9 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         overlay.show(state);
         locks.follow(state.visible);
     });
+    const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
     let window: StatusWindow | null = null;
-    const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status);
+    const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status, shortcut.status);
 
     application.connect('startup', () => {
         application.hold();
@@ -49,6 +51,14 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const refresh = new Gio.SimpleAction({ name: 'refresh-layout', enabled: false });
         refresh.connect('activate', () => layouts.refresh());
         application.add_action(refresh);
+
+        const askShortcut = new Gio.SimpleAction({ name: 'ask-shortcut' });
+        askShortcut.connect('activate', () => shortcut.ask());
+        application.add_action(askShortcut);
+
+        const changeShortcut = new Gio.SimpleAction({ name: 'change-shortcut' });
+        changeShortcut.connect('activate', () => shortcut.change());
+        application.add_action(changeShortcut);
 
         const update = () => {
             const { state } = layouts.status;
@@ -72,8 +82,17 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const lightKeys = () => model.setLightKeys(settings.get_boolean('light-pressed-keys'));
         settings.connect('changed::light-pressed-keys', lightKeys);
         lightKeys();
+        shortcut.on('number', number => settings.set_int('shortcut-number', number));
+        shortcut.on('activated', () => model.togglePin());
+        shortcut.on('status', ({ state }) => {
+            if (state === 'ready' || state === 'refused') {
+                settings.set_boolean('shortcut-refused', state === 'refused');
+            }
+            showStatus();
+        });
         overlay.start();
         keyboard.start();
+        shortcut.start(!settings.get_boolean('shortcut-refused'), settings.get_int('shortcut-number'));
     });
     application.connect('activate', () => {
         if (!window) {
@@ -83,6 +102,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         window.present();
     });
     application.connect('shutdown', () => {
+        shortcut.stop();
         keyboard.stop();
         layouts.stop();
         model.stop();

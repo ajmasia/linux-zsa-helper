@@ -2,12 +2,17 @@
 # Checks the app in headless GNOME Shells with their own home, settings, bus and runtime folder, and a
 # fake keyboard. Nothing opens in the real session, and nothing of it gets in (`env -i`).
 #
-# Usage: pnpm test:shell [folder for the screenshots and logs]
+# Usage: pnpm test:shell [folder for the screenshots and logs] [names of the checks to run, in quotes]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 boxes="$(mktemp -d)"
-trap 'rm -rf "$boxes"' EXIT
+clean() {
+    # The document portal mounts a folder in the runtime one.
+    for mount in "$boxes"/*/run/doc; do fusermount3 -u "$mount" 2>/dev/null || true; done
+    rm -rf --one-file-system "$boxes"
+}
+trap clean EXIT
 results="$(realpath -m "${1:-$boxes/results}")"
 
 # name, check, scale of each monitor, options of the shell
@@ -17,6 +22,11 @@ run() {
     mkdir -m 700 "$box/run"
     # What an earlier run left would be counted again.
     rm -f "$out"/*.{txt,log,err,png}
+    if [[ $1 == shortcut* ]]; then
+        # The desktop only takes shortcuts of apps with a desktop file.
+        mkdir -p "$box/data/applications"
+        printf '[Desktop Entry]\nType=Application\nName=ZSA Helper\nExec=true\n' >"$box/data/applications/dev.ajmasia.ZsaHelper.desktop"
+    fi
     ln -s "$here/probe@zsa-helper" "$box/data/gnome-shell/extensions/"
     env -i PATH=/usr/bin:/bin LANG=C.UTF-8 USER="$USER" SHELL=/bin/bash \
         XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
@@ -37,12 +47,24 @@ run() {
         ' >"$out/bus.log" 2>&1
 }
 
-names=(window no-xwayland overlay-1 overlay-1.75 overlay-mixed)
-run window window 1,1 &
-run no-xwayland no-xwayland 1,1 --no-x11 &
-run overlay-1 overlay 1,1 &
-run overlay-1.75 overlay 1.75,1.75 &
-run overlay-mixed overlay 1.75,1 &
+checks=(
+    "window window 1,1"
+    "no-xwayland no-xwayland 1,1 --no-x11"
+    "shortcut shortcut 1,1"
+    "shortcut-refused shortcut-refused 1,1"
+    "overlay-1 overlay 1,1"
+    "overlay-1.75 overlay 1.75,1.75"
+    "overlay-mixed overlay 1.75,1"
+)
+names=()
+for check in "${checks[@]}"; do
+    read -r -a options <<<"$check"
+    [[ -z ${2:-} || " $2 " == *" ${options[0]} "* ]] || continue
+    names+=("${options[0]}")
+    # More at once make the computer too slow for their waits.
+    (($(jobs -rp | wc -l) < 4)) || wait -n
+    run "${options[@]}" &
+done
 wait
 
 failed=0
