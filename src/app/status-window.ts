@@ -34,7 +34,7 @@ export class StatusWindow {
         const page = new Adw.PreferencesPage();
         page.add(this.group);
         const overlay = new Adw.PreferencesGroup({ title: 'Overlay' });
-        const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent anywhere' });
+        const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent, but while the overlay is visible other X11 apps could see which keys are lit' });
         settings.bind('light-pressed-keys', lightKeys, 'active', Gio.SettingsBindFlags.DEFAULT);
         overlay.add(lightKeys);
         page.add(overlay);
