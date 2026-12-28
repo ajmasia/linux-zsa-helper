@@ -122,10 +122,11 @@ export class PreferencesWindow {
             }
             try {
                 autostart.enabled = row.active;
+                this.syncLogin();
             } catch (e) {
                 console.warn(`[zsa-helper] opening at login could not be changed: ${errorMessage(e)}`);
-                row.subtitle = 'It could not be changed';
                 row.active = autostart.enabled;
+                row.subtitle = 'It could not be changed';
             }
         });
         group.add(row);
