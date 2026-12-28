@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 let folder: string;
-const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+/** Without what git tells to its hooks, which would take these commits to the repository of the app. */
+const outside = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+const env = { ...outside, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@localhost', ...args], { cwd: folder, env, stdio: 'pipe' });
 const commit = () => git('commit', '--allow-empty', '-m', 'test');
 const version = (root = folder) => execFileSync(join(root, 'packaging/version.sh'), { env, encoding: 'utf8', stdio: 'pipe' }).trim();
