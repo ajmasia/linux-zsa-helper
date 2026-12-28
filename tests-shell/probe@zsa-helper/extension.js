@@ -885,6 +885,33 @@ async function checkTray() {
     app.force_exit();
 }
 
+/**
+ * The overlay is the first X11 app of a new desktop, as at login, and has many changes in its first moments. It froze in 1 of
+ * each 10 desktops, so run this check many times after a change in how its window is made.
+ */
+async function checkFirstStart() {
+    // It tells X11 apps the scale.
+    const settings = Gio.Subprocess.new(['/usr/libexec/gsd-xsettings'], Gio.SubprocessFlags.NONE);
+    await wait(500);
+    const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE });
+    launcher.setenv('GDK_BACKEND', 'x11', true);
+    launcher.setenv('GSK_RENDERER', 'cairo', true);
+    const alone = launcher.spawnv(['gjs', '-m', `${GLib.path_get_dirname(APP)}/../src/overlay/main.js`]);
+    const show = (visible, scale) => alone.get_stdin_pipe().write_all(new TextEncoder().encode(`${JSON.stringify({
+        visible, scene: null, pressed: [], locks: {}, look: { opacity: 1, scale, keysOnly: false }, place: { position: 'bottom-center', connector: null },
+    })}\n`), null);
+    show(true, 1);
+    check('the overlay shows', await until(overlay));
+    for (const [i, scale] of [0.7, 0.8, 0.9, 1].entries()) {
+        await wait(i * 5);
+        show(true, scale);
+    }
+    show(false, 1);
+    check('and hides, after changes in its first moments', await until(() => !overlay(), 2000));
+    alone.force_exit();
+    settings.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -903,7 +930,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

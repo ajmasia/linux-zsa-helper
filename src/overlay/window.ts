@@ -52,6 +52,8 @@ export class OverlayWindow {
         this.surface = this.window.get_surface() as GdkX11.X11Surface;
         display.sync();
         this.x11.setOverrideRedirect(this.surface.get_xid());
+        // The window manager may not tell that a frame of such a window is drawn, and GTK would wait for it for ever.
+        this.surface.set_frame_sync_enabled(false);
         // GTK sets its own input region when it lays out the window.
         this.surface.connect('layout', () => this.letClicksThrough());
 
