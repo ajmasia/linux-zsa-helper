@@ -368,12 +368,10 @@ async function checkShortcut() {
     await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
     await until(overlay);
 
-    const shield = active =>
-        Gio.DBus.session.call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver', 'org.gnome.ScreenSaver', 'SetActive',
-            new GLib.Variant('(b)', [active]), null, Gio.DBusCallFlags.NONE, -1, null, null);
-    shield(true);
+    // Not through the service of the screen saver: calling it would start it.
+    Main.screenShield.activate(false);
     check('a pinned overlay goes away with the screen locked', await until(() => Main.screenShield.active && !overlay()));
-    shield(false);
+    Main.screenShield.deactivate(false);
     check('it is back once the screen is unlocked', await until(() => !Main.screenShield.active && overlay()));
 
     quit();
@@ -433,8 +431,15 @@ async function run() {
     await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
+let started = false;
+
 export default class {
     enable() {
+        // Unlocking the screen enables it again.
+        if (started) {
+            return;
+        }
+        started = true;
         wait(1500).then(run).catch(e => log(`FAIL ${e}\n${e.stack}`)).finally(() => log('DONE'));
     }
 

@@ -56,6 +56,12 @@ checks=(
     "overlay-1.75 overlay 1.75,1.75"
     "overlay-mixed overlay 1.75,1"
 )
+for name in ${2:-}; do
+    if [[ " ${checks[*]%% *} " != *" $name "* ]]; then
+        echo "There is no check called $name" >&2
+        exit 1
+    fi
+done
 names=()
 for check in "${checks[@]}"; do
     read -r -a options <<<"$check"
@@ -66,10 +72,6 @@ for check in "${checks[@]}"; do
     run "${options[@]}" &
 done
 wait
-if ((${#names[@]} == 0)); then
-    echo "There is no check called $2" >&2
-    exit 1
-fi
 
 failed=0
 for name in "${names[@]}"; do
