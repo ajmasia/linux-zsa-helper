@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A button to go back to the default position and screen of the overlay. Status also tells the base layer and the version of the app.
 - Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is in use. The Quit
   button only shows when the icon of the top bar is not there to quit the app.
 - An icon in the top bar, dimmed while the keyboard is not connected. Its menu tells the state of the keyboard and the active layer, pins the overlay, changes its

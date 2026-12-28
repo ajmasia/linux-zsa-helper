@@ -10,6 +10,7 @@ import {
     type OverlayStatus,
     type ShortcutStatus,
     type StatusLevel,
+    type StatusRow,
     type TrayStatus,
 } from '../core/status.js';
 import { POSITIONS, type Position } from '../core/overlay/placement.js';
@@ -20,7 +21,8 @@ import { ChoiceRow } from './choice-row.js';
 import { LayersGroup } from './layers-group.js';
 import { percentRow } from './percent-row.js';
 import type { Screens } from './screens.js';
-import { chooseScreen, chosenScreen, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
+import { chooseScreen, chosenScreen, hasDefaultPlace, resetPlace, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
+import { appVersion } from './version.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -71,6 +73,7 @@ export class PreferencesWindow {
     private readonly quit = new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' });
     private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
     private readonly topBar = new ChoiceRow('Show', index => this.settings.set_string('top-bar', TOP_BAR_STYLES[index]!));
+    private readonly version: StatusRow = { title: 'Version', value: appVersion(), level: 'ok' };
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
     constructor(
@@ -207,6 +210,18 @@ export class PreferencesWindow {
         screens.on('changed', syncScreen);
         syncScreen();
         group.add(screen.row);
+
+        const button = new Gtk.Button({ label: 'Reset', valign: Gtk.Align.CENTER });
+        button.connect('clicked', () => resetPlace(settings));
+        const syncReset = () => {
+            button.sensitive = !hasDefaultPlace(settings);
+        };
+        settings.connect('changed::position', syncReset);
+        settings.connect('changed::screen', syncReset);
+        syncReset();
+        const reset = new Adw.ActionRow({ title: 'Reset position' });
+        reset.add_suffix(button);
+        group.add(reset);
         return group;
     }
 
@@ -226,7 +241,7 @@ export class PreferencesWindow {
         return row;
     }
 
-    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus, tray: TrayStatus): void {
+    show(keyboard: KeyboardStatus, layout: LayoutStatus, base: number | null, overlay: OverlayStatus, shortcut: ShortcutStatus, tray: TrayStatus): void {
         this.shortcut.subtitle = describeShortcut(shortcut, acceleratorLabel);
         // Its menu can quit the app too, and it always is at hand.
         this.quit.visible = tray === 'hidden' || tray === 'unavailable';
@@ -240,7 +255,7 @@ export class PreferencesWindow {
 
         this.layers.show(layout.state === 'loaded' || layout.state === 'loading' ? layout.layout : null);
 
-        const rows = [...describeStatus(keyboard, layout), describeOverlay(overlay)];
+        const rows = [...describeStatus(keyboard, layout, base), describeOverlay(overlay), this.version];
         while (this.rows.length > rows.length) {
             this.group.remove(this.rows.pop()!.row);
         }

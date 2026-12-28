@@ -73,8 +73,8 @@ export function isVoyager(productId: number | null): boolean {
     return productId === VOYAGER_PRODUCT_ID;
 }
 
-/** The rows of the window, from the cable to the firmware. */
-export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { state: 'none' }): StatusRow[] {
+/** The rows of the window, from the cable to the firmware. `base`: the layer the keyboard rests on, if it is known. */
+export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { state: 'none' }, base: number | null = null): StatusRow[] {
     const rows: StatusRow[] = [];
 
     switch (status.device) {
@@ -105,7 +105,7 @@ export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { 
     }
 
     if (status.device === 'connected') {
-        rows.push(describeProtocol(status.protocol), describeFirmware(status), ...describeLayout(status, layout));
+        rows.push(describeProtocol(status.protocol), describeFirmware(status), ...describeLayout(status, layout, base));
     }
     if (status.lastError) {
         rows.push({ title: 'Last problem', value: status.lastError, level: 'warning' });
@@ -199,7 +199,7 @@ export function describeShortcut(status: ShortcutStatus, label: (accelerator: st
     }
 }
 
-function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatus): StatusRow[] {
+function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatus, base: number | null): StatusRow[] {
     const title = 'Layout';
     if (status.state === 'none') {
         return [];
@@ -230,6 +230,7 @@ function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatu
             layer === null
                 ? { title: 'Active layer', value: 'Waiting for the keyboard', level: 'pending' }
                 : { title: 'Active layer', value: layerName(layout, layer), level: 'ok' },
+            ...(base === null ? [] : [{ title: 'Base layer', value: layerName(layout, base), level: 'ok' } as const]),
             { title: 'Navigator', value: describeNavigators(layout), level: 'ok' },
         );
     }

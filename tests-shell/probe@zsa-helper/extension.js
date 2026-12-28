@@ -417,6 +417,10 @@ async function checkPreferences() {
     launch();
     check('opening it shows the window', await until(() => windows().length === 1, 8000));
     check('it has the tabs of macOS, in its order', await until(() => written('app', 'Tabs: General, Layers, Appearance, Status') > 0));
+    check('it tells the base layer', await until(() => written('app', 'Base layer: Main') > 0));
+    const [, version] = GLib.file_get_contents(`${GLib.path_get_dirname(GLib.getenv('PROBE_APP'))}/../src/version`);
+    const number = new TextDecoder().decode(version).trim();
+    check(`it tells its version, ${number}`, number !== '' && await until(() => written('app', `Version: ${number}`) > 0));
     // There is no extension for the icon here.
     check('it can quit the app, as there is no icon in the top bar', await until(() => written('app', 'Quit: shown') > 0));
     for (const page of ['general', 'layers', 'status', 'appearance']) {
@@ -575,7 +579,10 @@ async function checkScreens() {
             }
         }
     };
+    const reset = () => new TextDecoder().decode(GLib.file_get_contents(`${OUT}/app.log`)[1]).split('\n').filter(line => line.startsWith('Reset: ')).at(-1);
+    check('there is nothing to reset', reset() === 'Reset: off');
     await everywhere(0, 'on the main screen');
+    check('the position can be reset', reset() === 'Reset: on');
     await choose('Screen', name(1));
     check('it goes to the other screen at once', isAt(1, 'bottom', 'right'));
     await screenshot('other');
@@ -609,6 +616,13 @@ async function checkScreens() {
     await until(overlay);
     await wait(500);
     check('it remembers the screen and the position', overlay() && isAt(0, 'bottom', 'right'));
+    const press = async label => {
+        GLib.file_set_contents(`${KEYBOARD}-press`, label);
+        await wait(700);
+    };
+    await press('Reset');
+    check('the reset takes it to the bottom center of the main screen', isAt(1, 'bottom', 'center'));
+    check('and there is nothing else to reset', await until(() => reset() === 'Reset: off'));
     quit();
     check('quitting ends the app, and well', await until(running.endedWell));
     running.force_exit();

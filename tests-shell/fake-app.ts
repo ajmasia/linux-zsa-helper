@@ -78,6 +78,9 @@ function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Gtk.Button && widget.label === 'Quit') {
         return [`Quit: ${widget.visible ? 'shown' : 'not shown'}`];
     }
+    if (widget instanceof Gtk.Button && widget.label === 'Reset') {
+        return [`Reset: ${widget.sensitive ? 'on' : 'off'}`];
+    }
     if (widget instanceof Adw.ViewSwitcher) {
         const pages = widget.stack!.pages;
         return [`Tabs: ${Array.from({ length: pages.get_n_items() }, (_, i) => (pages.get_item(i) as Adw.ViewStackPage).title).join(', ')}`];
@@ -109,6 +112,17 @@ function turnSwitch(widget: Gtk.Widget, title: string): void {
     }
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         turnSwitch(child, title);
+    }
+}
+
+/** Presses the button whose label is in the file, if it can be pressed. */
+const pressFile = `${file}-press`;
+function press(widget: Gtk.Widget, label: string): void {
+    if (widget instanceof Gtk.Button && widget.label === label && widget.sensitive) {
+        widget.emit('clicked');
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        press(child, label);
     }
 }
 
@@ -153,11 +167,13 @@ let said = '';
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
     const page = take(pageFile);
     const title = take(switchFile);
+    const pressed = take(pressFile);
     const chosen = take(chooseFile)?.split('\n');
     const slid = take(slideFile)?.split('\n');
     application.get_windows().forEach(window => {
         if (page) showPage(window, page);
         if (title) turnSwitch(window, title);
+        if (pressed) press(window, pressed);
         if (chosen) choose(window, chosen[0]!, chosen[1]!);
         if (slid) slide(window, slid[0]!, Number(slid[1]));
     });
