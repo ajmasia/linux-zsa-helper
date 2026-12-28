@@ -57,7 +57,7 @@ export class LayersRow {
             this.row.expanded = false;
         }
         this.row.subtitle = !layout
-            ? 'Connect the keyboard to choose the ones that show the overlay'
+            ? 'They can be chosen once the layout of the keyboard is loaded'
             : names.length === 0
               ? 'All of them show the overlay'
               : `All of them show the overlay but ${names.join(', ')}`;

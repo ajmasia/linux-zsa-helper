@@ -38,6 +38,7 @@ export class PreferencesWindow {
     private readonly shortcut = new Adw.ActionRow({ title: 'Pin the overlay', useMarkup: false });
     private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
     private readonly layers: LayersRow;
+    private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
     constructor(
@@ -112,14 +113,9 @@ export class PreferencesWindow {
     }
 
     private loginGroup(): Adw.PreferencesGroup {
-        const { autostart } = this;
+        const { autostart, login: row } = this;
         const group = new Adw.PreferencesGroup({ title: 'Start' });
-        const row = new Adw.SwitchRow({
-            title: 'Open at login',
-            subtitle: autostart.available ? 'In the background, without this window' : 'It needs ZSA Helper to be installed',
-            sensitive: autostart.available,
-            active: autostart.enabled,
-        });
+        this.syncLogin();
         row.connect('notify::active', () => {
             if (row.active === autostart.enabled) {
                 return;
@@ -134,6 +130,14 @@ export class PreferencesWindow {
         });
         group.add(row);
         return group;
+    }
+
+    /** Other tools may change it, and the app may be installed or removed meanwhile. */
+    private syncLogin(): void {
+        const { autostart, login } = this;
+        login.sensitive = autostart.available;
+        login.subtitle = autostart.available ? 'In the background, without this window' : 'It needs ZSA Helper to be installed';
+        login.active = autostart.enabled;
     }
 
     private styleGroup(): Adw.PreferencesGroup {
@@ -200,6 +204,7 @@ export class PreferencesWindow {
     }
 
     present(): void {
+        this.syncLogin();
         this.window.present();
     }
 }
