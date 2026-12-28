@@ -326,7 +326,8 @@ describe('OverlayModel', () => {
         });
 
         it('forgets the keys when the keyboard goes away', () => {
-            const { status, hold, rest, pressed } = showing();
+            const { status, press, hold, rest, pressed } = showing();
+            press();
             status({ device: 'searching', layer: null });
             rest(0);
             vi.advanceTimersByTime(1000);
