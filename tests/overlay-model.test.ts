@@ -201,6 +201,8 @@ describe('OverlayModel', () => {
             press(LAYER_KEY);
             model.setStatus(keyboard(3), { state: 'loading', layout: null });
             release(LAYER_KEY);
+            press();
+            release();
             vi.advanceTimersByTime(1000);
             rest(3);
             expect(seen()).toEqual(['Symbols']);

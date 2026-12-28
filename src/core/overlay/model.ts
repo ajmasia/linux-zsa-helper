@@ -72,7 +72,11 @@ export class OverlayModel {
     private endsOneShot(row: number, col: number): boolean {
         const index = matrixToOryxIndex(row, col);
         const active = this.activeLayer();
-        return !active || index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.base);
+        if (!active) {
+            // What the key does is not known yet.
+            return false;
+        }
+        return index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.base);
     }
 
     private activeLayer(): ActiveLayer | null {
