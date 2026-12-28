@@ -15,4 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Oryx layout flashed on the keyboard is loaded and saved, so it works without a network afterwards.
   The window shows its name, revision, Navigator and active layer, and can download it again. When Oryx
   cannot be reached, it uses Keymapp's copy or an older revision, and says when it is out of date.
+- Holding a layer key shows an overlay with what every key does on that layer, with the labels of Oryx and
+  the shape of the Voyager. It appears after 150 ms, hides 300 ms after letting go, never takes the focus,
+  lets clicks through, and shows over full-screen apps and on every workspace. It needs XWayland.
+- The base layer is the one the keyboard rests on, so a layout can have one for each system.
 - It goes on running when its window is closed. Opening it again shows the window, and *Quit* stops it.

@@ -1,6 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import Gtk from 'gi://Gtk?version=4.0';
-import { describeStatus, type KeyboardStatus, type LayoutStatus, type StatusLevel } from '../core/status.js';
+import { describeOverlay, describeStatus, type KeyboardStatus, type LayoutStatus, type OverlayStatus, type StatusLevel } from '../core/status.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -41,13 +41,13 @@ export class StatusWindow {
             title: 'ZSA Helper',
             content: view,
             defaultWidth: 560,
-            defaultHeight: 560,
+            defaultHeight: 620,
             hideOnClose: true,
         });
     }
 
-    show(keyboard: KeyboardStatus, layout: LayoutStatus): void {
-        const rows = describeStatus(keyboard, layout);
+    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus): void {
+        const rows = [...describeStatus(keyboard, layout), describeOverlay(overlay)];
         while (this.rows.length > rows.length) {
             this.group.remove(this.rows.pop()!.row);
         }

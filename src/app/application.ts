@@ -1,9 +1,12 @@
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
+import { OverlayModel } from '../core/overlay/model.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
 import { LayoutMonitor } from '../layout/layout-monitor.js';
 import type { LayoutService } from '../layout/layout-service.js';
+import { glibScheduler } from '../lib/scheduler.js';
+import { OverlayProcess } from './overlay-process.js';
 import { StatusWindow } from './status-window.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
@@ -22,7 +25,10 @@ export function createApplication({ keyboard: options, layouts: service }: Appli
     const application = new Adw.Application({ applicationId: APP_ID });
     const keyboard = new KeyboardMonitor(options);
     const layouts = new LayoutMonitor(service);
+    const overlay = new OverlayProcess();
+    const model = new OverlayModel(glibScheduler, state => overlay.show(state));
     let window: StatusWindow | null = null;
+    const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status);
 
     application.connect('startup', () => {
         application.hold();
@@ -38,30 +44,36 @@ export function createApplication({ keyboard: options, layouts: service }: Appli
         const update = () => {
             const { state } = layouts.status;
             refresh.enabled = keyboard.status.device === 'connected' && (state === 'loaded' || state === 'failed');
-            window?.show(keyboard.status, layouts.status);
+            model.setStatus(keyboard.status, layouts.status);
+            showStatus();
         };
         keyboard.on('status', status => {
             layouts.follow(status);
             update();
         });
+        keyboard.on('press', event => model.handleKey(event));
         layouts.on('status', update);
+        overlay.on('status', showStatus);
         Gio.NetworkMonitor.get_default().connect('network-changed', (_monitor, available) => {
             if (available) {
                 layouts.retry();
             }
         });
+        overlay.start();
         keyboard.start();
     });
     application.connect('activate', () => {
         if (!window) {
             window = new StatusWindow(application);
-            window.show(keyboard.status, layouts.status);
+            showStatus();
         }
         window.present();
     });
     application.connect('shutdown', () => {
         keyboard.stop();
         layouts.stop();
+        model.stop();
+        overlay.stop();
     });
     return application;
 }
