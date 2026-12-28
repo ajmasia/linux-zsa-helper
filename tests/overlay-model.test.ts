@@ -508,6 +508,21 @@ describe('OverlayModel', () => {
         expect(told).toEqual([0, 1]);
     });
 
+    it('does not take the first layer for the one it rests on until the keyboard tells', () => {
+        const model = new OverlayModel(scheduler, () => {});
+        const navigators: Navigator[] = [{ side: 'right', kind: 'trackpad', automouseLayer: 2 }];
+        const layout: LayoutStatus = { state: 'loaded', layout: makeLayout({}, navigators), source: 'cache', refreshError: null, notSaved: null };
+        const detected = (layer: number | null) => {
+            model.setStatus({ ...INITIAL_STATUS, device: 'connected', layer }, layout);
+            vi.advanceTimersByTime(100);
+            return model.detectedBase;
+        };
+        expect(detected(null)).toBeNull();
+        expect(detected(2)).toBeNull();
+        expect(model.base).toBe(0);
+        expect(detected(1)).toBe(1);
+    });
+
     describe('with the rules of the user', () => {
         const quiet = (...layers: number[]) => ({ ...DEFAULT_RULES, quietLayers: { test1: layers } });
 

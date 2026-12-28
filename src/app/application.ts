@@ -57,7 +57,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
     let window: PreferencesWindow | null = null;
     let background = false;
-    const showStatus = () => window?.show(keyboard.status, layouts.status, model.base, overlay.status, shortcut.status, tray.status);
+    const showStatus = () => window?.show(keyboard.status, layouts.status, model.detectedBase, overlay.status, shortcut.status, tray.status);
     const canRefresh = () => keyboard.status.device === 'connected' && ['loaded', 'failed'].includes(layouts.status.state);
 
     const tray = new TrayIcon(APP_ID);
