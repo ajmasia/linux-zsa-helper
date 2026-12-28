@@ -22,6 +22,16 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - A release is a `chore(release): X.Y.Z` commit that moves `Unreleased` to the new version and
   updates the version of the app.
 
+## Development
+
+- `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test`. `pnpm start` opens the app in the session.
+- `pnpm test:shell [folder]` checks the app in a headless GNOME Shell with a fake keyboard, isolated from
+  the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
+- `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
+  is tested with GJS (`tests-gjs/`).
+- Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or
+  settings.
+
 ## License
 
 GPL-3.0-or-later.

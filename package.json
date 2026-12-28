@@ -1,0 +1,48 @@
+{
+  "name": "zsa-helper",
+  "version": "0.0.0",
+  "description": "Floating overlay with the active layer of a ZSA Voyager keyboard, for Linux",
+  "type": "module",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "build": "tsc",
+    "start": "pnpm build && gjs -m dist/main.js",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.gjs-tests.json --noEmit",
+    "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell",
+    "test": "vitest run && pnpm test:gjs",
+    "test:gjs": "tsc -p tsconfig.gjs-tests.json && gjs -m dist-tests/tests-gjs/main.js",
+    "test:shell": "tsc -p tsconfig.gjs-tests.json && bash tests-shell/run.sh"
+  },
+  "devDependencies": {
+    "@girs/adw-1": "1.8.0-4.0.0-beta.36",
+    "@girs/gjs": "4.0.0-beta.36",
+    "@girs/gtk-4.0": "4.19.1-4.0.0-beta.36",
+    "@types/node": "^24.13.6",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@girs/adw-1": "1.8.0-4.0.0-beta.36",
+      "@girs/cairo-1.0": "1.0.0-4.0.0-beta.36",
+      "@girs/freetype2-2.0": "2.0.0-4.0.0-beta.36",
+      "@girs/gdk-4.0": "4.0.0-4.0.0-beta.36",
+      "@girs/gdkpixbuf-2.0": "2.0.0-4.0.0-beta.36",
+      "@girs/gio-2.0": "2.84.4-4.0.0-beta.36",
+      "@girs/gjs": "4.0.0-beta.36",
+      "@girs/gl-1.0": "1.0.0-4.0.0-beta.36",
+      "@girs/glib-2.0": "2.84.4-4.0.0-beta.36",
+      "@girs/gmodule-2.0": "2.0.0-4.0.0-beta.36",
+      "@girs/gobject-2.0": "2.84.4-4.0.0-beta.36",
+      "@girs/graphene-1.0": "1.0.0-4.0.0-beta.36",
+      "@girs/gsk-4.0": "4.0.0-4.0.0-beta.36",
+      "@girs/gtk-4.0": "4.19.1-4.0.0-beta.36",
+      "@girs/harfbuzz-0.0": "10.4.0-4.0.0-beta.36",
+      "@girs/pango-1.0": "1.56.4-4.0.0-beta.36",
+      "@girs/pangocairo-1.0": "1.0.0-4.0.0-beta.36"
+    }
+  }
+}
