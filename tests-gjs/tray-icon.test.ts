@@ -12,7 +12,7 @@ const ITEM = 'org.kde.StatusNotifierItem';
 const MENU = 'com.canonical.dbusmenu';
 const WATCHER_INTERFACE = `<node><interface name="${WATCHER}"><method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method></interface></node>`;
 
-const STATE: MenuState = { lines: ['ZSA Voyager connected'], pinned: false, shortcut: '', showOnHold: true, opacity: 0.9, scale: 1, canRefresh: true };
+const STATE: MenuState = { lines: ['ZSA Voyager connected'], pinned: false, shortcut: '', showOnHold: true, canRefresh: true };
 const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, problem: '', style: 'icon', layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
 
 /** Where the pictures go, instead of the folder of the session. */
@@ -237,18 +237,15 @@ describe('TrayIcon', () => {
 
     it('offers the menu, and tells what is chosen', () =>
         withDesktop(async (desktop, tray, actions) => {
-            await shown(desktop, tray, view({}, { lines: ['my_layout'], opacity: 0.5 }));
+            await shown(desktop, tray, view({}, { lines: ['my_layout'] }));
             const layout = await desktop.layout();
             expect(layout[2].filter(([, { visible }]) => visible !== false).map(([, { label, type }]) => label ?? type)).toEqual([
-                'my__layout', 'separator', 'Pin overlay', 'Show while a layer is active', 'Opacity: 50 %', 'Size: 100 %', 'separator',
+                'my__layout', 'separator', 'Pin overlay', 'Show while a layer is active', 'Opacity and size…', 'separator',
                 'Preferences…', 'Refresh Layout', 'separator', 'Quit ZSA Helper',
             ]);
-            const [, properties, values] = labelled(layout, 'Opacity: 50 %');
-            expect(properties['children-display']).toBe('submenu');
-            expect(values.filter(([, value]) => value['toggle-state'] === 1).map(([, value]) => value.label)).toEqual(['50 %']);
-            await desktop.choose(values[0]![0]);
+            await desktop.choose(labelled(layout, 'Opacity and size…')[0]);
             await desktop.choose(labelled(layout, 'Pin overlay')[0]);
-            expect(actions).toEqual([{ type: 'opacity', value: 0.3 }, { type: 'pin' }]);
+            expect(actions).toEqual([{ type: 'look' }, { type: 'pin' }]);
         }));
 
     it('does nothing with an item that is off, or gone', () =>
@@ -271,11 +268,6 @@ describe('TrayIcon', () => {
             expect(desktop.signals).toEqual([
                 ['ItemsPropertiesUpdated', [[[pin, { label: 'Pin overlay', enabled: true, visible: true, 'toggle-type': 'checkmark', 'toggle-state': 1 }]], []]],
             ]);
-            desktop.signals.length = 0;
-            tray.show(view({}, { pinned: true, opacity: 0.92 }));
-            await waitFor(() => desktop.signals.some(([name]) => name === 'LayoutUpdated'), 'the new value');
-            // The numbers of the others stay.
-            expect(labelled(await desktop.layout(), 'Pin overlay')[0]).toBe(pin);
         }));
 
     it('answers with as much of the menu as it is asked for', () =>
@@ -283,7 +275,7 @@ describe('TrayIcon', () => {
             await shown(desktop, tray);
             expect((await desktop.layout(0))[2]).toEqual([]);
             const [, , items] = await desktop.layout(1, ['type']);
-            expect(items.length).toBe(13);
+            expect(items.length).toBe(12);
             expect(items.every(([, properties, children]) => children.length === 0 && Object.keys(properties).every(name => name === 'type'))).toBe(true);
             await expect(desktop.call('/MenuBar', MENU, 'GetLayout', new GLib.Variant('(iias)', [999, -1, []]))).toReject();
         }));

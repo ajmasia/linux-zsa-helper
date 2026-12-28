@@ -15,6 +15,7 @@ import Gio from '../lib/gio.js';
 import { glibScheduler } from '../lib/scheduler.js';
 import { Autostart } from './autostart.js';
 import { GlobalShortcut } from './global-shortcut.js';
+import { LookWindow } from './look-window.js';
 import { OverlayProcess } from './overlay-process.js';
 import { acceleratorLabel, PreferencesWindow } from './preferences-window.js';
 import { Screens } from './screens.js';
@@ -56,6 +57,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     });
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
     let window: PreferencesWindow | null = null;
+    let look: LookWindow | null = null;
     let background = false;
     const showStatus = () => window?.show(keyboard.status, layouts.status, model.detectedBase, overlay.status, shortcut.status, tray.status);
     const canRefresh = () => keyboard.status.device === 'connected' && ['loaded', 'failed'].includes(layouts.status.state);
@@ -82,8 +84,6 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
                 pinned: model.pinned,
                 shortcut: shortcutKeys(shortcut.status, acceleratorLabel),
                 showOnHold: settings.get_boolean('show-on-hold'),
-                opacity: settings.get_double('opacity'),
-                scale: settings.get_double('scale'),
                 canRefresh: canRefresh(),
             }),
         });
@@ -92,9 +92,19 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         model.togglePin();
         showTray();
     };
+    /** The windows in use that change how the overlay looks. */
+    const previewing = new Set<string>();
+    const preview = (name: string, inUse: boolean) => {
+        if (inUse) {
+            previewing.add(name);
+        } else {
+            previewing.delete(name);
+        }
+        model.setPreview(previewing.size > 0);
+    };
     const preferences = () => {
         if (!window) {
-            window = new PreferencesWindow(application, settings, autostart, screens, open => model.holdPreview(open));
+            window = new PreferencesWindow(application, settings, autostart, screens, inUse => preview('preferences', inUse));
             showStatus();
         }
         return window;
@@ -108,10 +118,9 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             case 'show-on-hold':
                 settings.set_boolean('show-on-hold', !settings.get_boolean('show-on-hold'));
                 return;
-            case 'opacity':
-            case 'scale':
-                settings.set_double(action.type, action.value);
-                return model.preview();
+            case 'look':
+                look ??= new LookWindow(application, settings, inUse => preview('look', inUse));
+                return look.present();
             case 'refresh':
                 return layouts.refresh();
             case 'quit':
@@ -177,7 +186,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen']) {
             settings.connect(`changed::${key}`, draw);
         }
-        for (const name of ['top-bar', 'show-on-hold', 'quiet-layers', 'opacity', 'scale']) {
+        for (const name of ['top-bar', 'show-on-hold', 'quiet-layers']) {
             settings.connect(`changed::${name}`, showTray);
         }
         tray.on('action', act);

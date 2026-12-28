@@ -56,8 +56,7 @@ export class DBusMenu {
         const before = new Map([...this.byNumber].map(([number, item]) => [number, signature(item)]));
         this.items = items;
         this.byNumber.clear();
-        const all = items.flatMap(item => [item, ...(item.children ?? [])]);
-        for (const item of all) {
+        for (const item of items) {
             this.byNumber.set(this.numberOf(item), item);
         }
         const changed = [...this.byNumber].filter(([number, item]) => before.has(number) && before.get(number) !== signature(item));
@@ -65,7 +64,7 @@ export class DBusMenu {
             this.exported.emit_signal('ItemsPropertiesUpdated',
                 new GLib.Variant('(a(ia{sv})a(ias))', [changed.map(([number, item]): [number, Properties] => [number, properties(item)]), []]));
         }
-        const shape = JSON.stringify(items.map(({ id, children }) => [id, children?.map(child => child.id)]));
+        const shape = JSON.stringify(items.map(({ id }) => id));
         if (shape !== this.shape) {
             this.shape = shape;
             this.revision++;
@@ -92,17 +91,12 @@ export class DBusMenu {
     }
 
     GetLayout(parent: number, depth: number, names: string[]): [number, Node] {
-        // A negative depth has no end.
-        const node = (number: number, own: Properties, children: readonly MenuItem[], left: number): Node => [
-            number,
-            pick(own, names),
-            left === 0 ? [] : children.map(child => new GLib.Variant('(ia{sv}av)', node(this.numberOf(child), properties(child), child.children ?? [], left - 1))),
-        ];
-        if (parent === ROOT) {
-            return [this.revision, node(ROOT, { 'children-display': new GLib.Variant('s', 'submenu') }, this.items, depth)];
+        const node = (item: MenuItem): Node => [this.numberOf(item), pick(properties(item), names), []];
+        if (parent !== ROOT) {
+            return [this.revision, node(this.item(parent))];
         }
-        const item = this.item(parent);
-        return [this.revision, node(parent, properties(item), item.children ?? [], depth)];
+        const children = depth === 0 ? [] : this.items.map(item => new GLib.Variant('(ia{sv}av)', node(item)));
+        return [this.revision, [ROOT, pick({ 'children-display': new GLib.Variant('s', 'submenu') }, names), children]];
     }
 
     GetGroupProperties(numbers: number[], names: string[]): [number, Properties][] {
@@ -157,7 +151,7 @@ export class DBusMenu {
     }
 }
 
-function properties({ label, enabled, hidden = false, toggle, children }: MenuItem): Properties {
+function properties({ label, enabled, hidden = false, on }: MenuItem): Properties {
     if (label === null) {
         return { type: new GLib.Variant('s', 'separator') };
     }
@@ -166,8 +160,7 @@ function properties({ label, enabled, hidden = false, toggle, children }: MenuIt
         label: new GLib.Variant('s', label.replaceAll('_', '__')),
         enabled: new GLib.Variant('b', enabled),
         visible: new GLib.Variant('b', !hidden),
-        ...(toggle && { 'toggle-type': new GLib.Variant('s', toggle.type), 'toggle-state': new GLib.Variant('i', toggle.on ? 1 : 0) }),
-        ...(children && { 'children-display': new GLib.Variant('s', 'submenu') }),
+        ...(on !== undefined && { 'toggle-type': new GLib.Variant('s', 'checkmark'), 'toggle-state': new GLib.Variant('i', on ? 1 : 0) }),
     };
 }
 
@@ -177,6 +170,6 @@ function pick(all: Properties, names: readonly string[]): Properties {
 }
 
 /** Changes when what the desktop shows of the item does. */
-function signature({ label, enabled, hidden, toggle }: MenuItem): string {
-    return JSON.stringify([label, enabled, hidden, toggle]);
+function signature({ label, enabled, hidden, on }: MenuItem): string {
+    return JSON.stringify([label, enabled, hidden, on]);
 }

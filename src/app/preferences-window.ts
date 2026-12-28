@@ -19,7 +19,8 @@ import { errorMessage } from '../lib/errors.js';
 import type { Autostart } from './autostart.js';
 import { ChoiceRow } from './choice-row.js';
 import { LayersGroup } from './layers-group.js';
-import { percentRow } from './percent-row.js';
+import { lookRows } from './percent-row.js';
+import { presentAnew } from './present-anew.js';
 import type { Screens } from './screens.js';
 import { chooseScreen, chosenScreen, hasDefaultPlace, resetPlace, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
 import { appVersion } from './version.js';
@@ -227,8 +228,7 @@ export class PreferencesWindow {
 
     private lookGroup(): Adw.PreferencesGroup {
         const group = new Adw.PreferencesGroup({ title: 'Overlay', description: 'It stays on the screen while this page is in use, and never grows beyond the screen.' });
-        group.add(percentRow(this.settings, 'opacity', 'Opacity', 0.3, 1));
-        group.add(percentRow(this.settings, 'scale', 'Size', 0.5, 2));
+        lookRows(this.settings).forEach(row => group.add(row));
         group.add(this.switchRow('keys-only', 'Show keys only', 'Without the panel behind them'));
         group.add(this.switchRow('light-pressed-keys', 'Light up pressed keys',
             'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, that is all you type, passwords too'));
@@ -277,12 +277,9 @@ export class PreferencesWindow {
         });
     }
 
-    /** From the top bar, which does not give the focus to a window that is open behind others: only to a new one. */
     presentAnew(): void {
-        if (!this.window.isActive) {
-            this.window.visible = false;
-        }
-        this.present();
+        this.syncLogin();
+        presentAnew(this.window);
     }
 
     present(): void {

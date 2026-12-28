@@ -455,27 +455,13 @@ describe('OverlayModel', () => {
     });
 
     describe('preview', () => {
-        it('shows the layer in use for a moment, and again from the last change', () => {
+        it('shows the layer in use until it is told otherwise', () => {
             const { model, rest, seen } = setup();
             rest(0);
-            model.preview();
-            expect(seen()).toEqual(['Linux']);
-            vi.advanceTimersByTime(1000);
-            model.preview();
-            vi.advanceTimersByTime(1499);
-            expect(seen()).toEqual([]);
-            vi.advanceTimersByTime(1);
-            expect(seen()).toEqual([null]);
-        });
-
-        it('stays while it is held', () => {
-            const { model, rest, seen } = setup();
-            rest(0);
-            model.holdPreview(true);
-            model.preview();
+            model.setPreview(true);
             vi.advanceTimersByTime(5000);
             expect(seen()).toEqual(['Linux']);
-            model.holdPreview(false);
+            model.setPreview(false);
             expect(seen()).toEqual([null]);
         });
 
@@ -483,15 +469,15 @@ describe('OverlayModel', () => {
             const { model, rest, seen } = setup();
             rest(0);
             model.togglePin();
-            model.preview();
-            vi.advanceTimersByTime(5000);
+            model.setPreview(true);
+            model.setPreview(false);
             expect(seen()).toEqual(['Linux']);
             expect(model.pinned).toBe(true);
         });
 
         it('shows nothing without a keyboard', () => {
             const { model, seen } = setup();
-            model.preview();
+            model.setPreview(true);
             expect(seen()).toEqual([]);
         });
     });
