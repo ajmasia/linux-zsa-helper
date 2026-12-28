@@ -36,8 +36,13 @@ app=$!
 owned() { gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus -m org.freedesktop.DBus.NameHasOwner dev.ajmasia.ZsaHelper | grep -q true; }
 for _ in $(seq 50); do owned && break; sleep 0.2; done
 owned || exit 1
-for _ in $(seq 50); do pgrep -f 'zsa-helper/.*overlay/main.js' >/dev/null && break; sleep 0.2; done
-pgrep -f 'zsa-helper/.*overlay/main.js' >/dev/null || exit 1
+overlay() { pgrep -f 'zsa-helper/.*overlay/main.js'; }
+for _ in $(seq 50); do overlay >/dev/null && break; sleep 0.2; done
+first="$(overlay)" || exit 1
+# The app starts it again if it fails, so it has to be the same one.
+sleep 4
+[[ "$(overlay)" == "$first" ]] || exit 1
+! grep 'JS ERROR' /tmp/app.log || exit 1
 gapplication action dev.ajmasia.ZsaHelper quit
 wait "$app"
 START
