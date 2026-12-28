@@ -127,6 +127,16 @@ export function describeOverlay(status: OverlayStatus): StatusRow {
     }
 }
 
+/** At a glance. `problem`: it is plugged in, but it cannot be read. */
+export type Connection = 'connected' | 'missing' | 'problem';
+
+export function connectionOf({ device, firmware, oryxFirmware }: KeyboardStatus): Connection {
+    if (device === 'connected') {
+        return firmware !== null && !oryxFirmware ? 'problem' : 'connected';
+    }
+    return device === 'searching' || device === 'stopped' ? 'missing' : 'problem';
+}
+
 /** The same as the rows of the window, in a few words for the menu of the top bar. */
 export function statusLines(status: KeyboardStatus, layout: LayoutStatus): string[] {
     const name = status.deviceName ?? 'ZSA keyboard';

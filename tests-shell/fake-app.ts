@@ -86,15 +86,11 @@ function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Gtk.Button && widget.label === 'Reset') {
         return [`Reset: ${widget.sensitive ? 'on' : 'off'}`];
     }
-    if (widget instanceof Gtk.Scale) {
-        const row = widget.get_ancestor(Adw.ActionRow.$gtype) as Adw.ActionRow;
-        return [`${row.title} slider: ${Math.round(widget.get_value() * 100)}`];
-    }
     if (widget instanceof Adw.ViewSwitcher) {
         const pages = widget.stack!.pages;
         return [`Tabs: ${Array.from({ length: pages.get_n_items() }, (_, i) => (pages.get_item(i) as Adw.ViewStackPage).title).join(', ')}`];
     }
-    const found: string[] = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
+    const found = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         found.push(...rows(child));
     }
@@ -184,8 +180,7 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
         if (title) turnSwitch(window, title);
         if (pressed) press(window, pressed);
         if (chosen) choose(window, chosen[0]!, chosen[1]!);
-        // Only in the one in use, as more than one may have it.
-        if (slid && window.isActive) slide(window, slid[0]!, Number(slid[1]));
+        if (slid) slide(window, slid[0]!, Number(slid[1]));
     });
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {

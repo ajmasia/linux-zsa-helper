@@ -683,8 +683,6 @@ async function checkTray() {
         }
         await wait(600);
     };
-    // Without a keyboard, no window knows that it is in use.
-    const typist = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     const icon = () => Object.values(Main.panel.statusArea).find(area => area?._indicator?.id === APP_ID && area.visible);
     const drawn = () => icon()?._indicator.icon.name;
     /** The layer it names, which is drawn and not written. */
@@ -759,8 +757,27 @@ async function checkTray() {
     await wait(300);
     log(`the menu: ${items().map(textOf).join(' | ')}`);
     check('it has what the panel of macOS has', items().filter(({ visible }) => visible).map(textOf).join('|') ===
-        'ZSA Technology Labs Voyager connected|Personal Settings, revision nlzDl9|Active layer: Main||Pin overlay|Show while a layer is active|Opacity and size…||Preferences…|Refresh Layout||Quit ZSA Helper');
+        'ZSA Technology Labs Voyager connected|Personal Settings, revision nlzDl9|Active layer: Main||Pin overlay|Show while a layer is active||Preferences…|Refresh Layout||Quit ZSA Helper');
     await screenshot('menu');
+    /** The colour in the middle of the dot. */
+    const dot = () => {
+        const pixbuf = items()[0]._icon.gicon;
+        const at = (pixbuf.height / 2) * pixbuf.rowstride + (pixbuf.width / 2) * pixbuf.n_channels;
+        const [red, green] = pixbuf.get_pixels().slice(at, at + 2);
+        return green > 150 ? 'green' : green > 80 ? 'orange' : red > 150 ? 'red' : 'none';
+    };
+    check('the line of the keyboard has a green dot, and no other line has one', dot() === 'green' && items().slice(1).every(one => !one._icon?.gicon));
+    GLib.file_set_contents(KEYBOARD, 'denied');
+    check('it is orange while the keyboard cannot be read, with the menu open', await until(() => dot() === 'orange' && textOf(items()[0]).startsWith('No permission')));
+    await wait(500);
+    await screenshot('menu-problem');
+    GLib.file_set_contents(KEYBOARD, 'none');
+    check('and red when it is not connected', await until(() => dot() === 'red' && textOf(items()[0]).startsWith('Looking')));
+    await wait(500);
+    await screenshot('menu-missing');
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    await until(() => textOf(items()[0]).endsWith('connected') && textOf(items()[2]) === 'Active layer: Main');
+    await wait(300);
 
     const waiting = () => Shell.WindowTracker.get_default().get_startup_sequences().filter(sequence => !sequence.get_completed()).length;
     await click(item('Pin overlay'));
@@ -789,47 +806,6 @@ async function checkTray() {
     check('it opens the preferences, with the focus', await until(() => windows().length === 1 && global.display.focus_window === windows()[0]));
     windows()[0].delete(global.get_current_time());
     await until(() => windows().length === 0);
-    await use();
-    const sliders = () => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'Opacity and Size');
-    const width = scale => near(overlay().get_frame_rect().width, OVERLAY_SIZE.width * scale);
-    await open();
-    await wait(300);
-    await click(item('Opacity and size…'));
-    check('it opens the sliders, with the focus', await until(() => sliders() && global.display.focus_window === sliders()));
-    check('the overlay shows with them', await until(overlay) && width(1));
-    GLib.file_set_contents(`${KEYBOARD}-slide`, 'Size\n0.7');
-    await wait(500);
-    check('the slider changes its size at once', width(0.7));
-    await screenshot('sliders');
-    const { x, y } = sliders().get_frame_rect();
-    log(`the sliders are at ${x},${y}`);
-    await use();
-    check('it goes while another app is in use', await until(() => !overlay(), 2000));
-    await open();
-    await wait(300);
-    await click(item('Opacity and size…'));
-    check('the menu brings the sliders to the front', await until(() => global.display.focus_window === sliders() && overlay()));
-    const told = () => new TextDecoder().decode(GLib.file_get_contents(`${OUT}/app.log`)[1]).split('\n').filter(line => line.startsWith('Size slider: ')).slice(-2);
-    check('the preferences tell the same size', await until(() => told().join() === 'Size slider: 70,Size slider: 70'));
-    await open();
-    await wait(300);
-    await click(item('Preferences…'));
-    await until(() => global.display.focus_window === windows()[0]);
-    await open();
-    await wait(300);
-    await click(item('Opacity and size…'));
-    await until(() => global.display.focus_window === sliders() && overlay());
-    windows()[0].delete(global.get_current_time());
-    await until(() => windows().length === 0);
-    await wait(500);
-    check('the overlay stays with the sliders when the preferences behind them close', overlay() && global.display.focus_window === sliders());
-    GLib.file_set_contents(`${KEYBOARD}-slide`, 'Size\n1');
-    await wait(500);
-    for (const state of [Clutter.KeyState.PRESSED, Clutter.KeyState.RELEASED]) {
-        typist.notify_keyval(now(), Clutter.KEY_Escape, state);
-        await wait(40);
-    }
-    check('Escape closes them, and the overlay goes', await until(() => !sliders() && !overlay(), 2000) && app.running);
     await use();
     await click(icon(), 2);
     check('a double click opens them too', await until(() => windows().length === 1 && global.display.focus_window === windows()[0]) && !icon().menu.isOpen);

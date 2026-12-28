@@ -1,4 +1,6 @@
+import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
+import type { Connection } from '../core/status.js';
 import type { MenuItem } from '../core/tray/menu.js';
 import Gio from '../lib/gio.js';
 
@@ -151,7 +153,28 @@ export class DBusMenu {
     }
 }
 
-function properties({ label, enabled, hidden = false, on }: MenuItem): Properties {
+/** The ones of GNOME that are seen on a light and on a dark menu. */
+const DOT_COLORS: Record<Connection, [red: number, green: number, blue: number]> = { connected: [0x2e, 0xc2, 0x7e], missing: [0xe0, 0x1b, 0x24], problem: [0xff, 0x78, 0x00] };
+const DOT_SIDE = 64;
+const DOT_RADIUS = 18;
+
+/** A picture, as the text of the menu has no colours. In PNG, which every desktop can read. */
+function dotIcon(connection: Connection): Uint8Array {
+    const pixels = new Uint8Array(DOT_SIDE * DOT_SIDE * 4);
+    const centre = (DOT_SIDE - 1) / 2;
+    for (let y = 0; y < DOT_SIDE; y++) {
+        for (let x = 0; x < DOT_SIDE; x++) {
+            const inside = DOT_RADIUS + 0.5 - Math.hypot(x - centre, y - centre);
+            pixels.set([...DOT_COLORS[connection], Math.round(255 * Math.min(1, Math.max(0, inside)))], (y * DOT_SIDE + x) * 4);
+        }
+    }
+    const picture = GdkPixbuf.Pixbuf.new_from_bytes(new GLib.Bytes(pixels), GdkPixbuf.Colorspace.RGB, true, 8, DOT_SIDE, DOT_SIDE, DOT_SIDE * 4);
+    return picture.save_to_bufferv('png', [], [])[1];
+}
+
+const DOTS: Record<Connection, Uint8Array> = { connected: dotIcon('connected'), missing: dotIcon('missing'), problem: dotIcon('problem') };
+
+function properties({ label, enabled, hidden = false, on, dot }: MenuItem): Properties {
     if (label === null) {
         return { type: new GLib.Variant('s', 'separator') };
     }
@@ -161,6 +184,7 @@ function properties({ label, enabled, hidden = false, on }: MenuItem): Propertie
         enabled: new GLib.Variant('b', enabled),
         visible: new GLib.Variant('b', !hidden),
         ...(on !== undefined && { 'toggle-type': new GLib.Variant('s', 'checkmark'), 'toggle-state': new GLib.Variant('i', on ? 1 : 0) }),
+        ...(dot && { 'icon-data': new GLib.Variant('ay', DOTS[dot]) }),
     };
 }
 
@@ -170,6 +194,6 @@ function pick(all: Properties, names: readonly string[]): Properties {
 }
 
 /** Changes when what the desktop shows of the item does. */
-function signature({ label, enabled, hidden, on }: MenuItem): string {
-    return JSON.stringify([label, enabled, hidden, on]);
+function signature({ label, enabled, hidden, on, dot }: MenuItem): string {
+    return JSON.stringify([label, enabled, hidden, on, dot]);
 }
