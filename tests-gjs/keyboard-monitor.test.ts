@@ -49,21 +49,17 @@ describe('KeyboardMonitor', () => {
         monitor.stop();
     });
 
-    it('waits for the layer again after suspending, as the keyboard may have lost its power', async () => {
-        for (const [protocol, expected] of [[6, null], [5, 2]] as const) {
-            const { monitor, environment } = setup();
-            await waitFor(() => monitor.status.device === 'connected', 'connected');
-            environment.last.push(report(0xfe, protocol, 0xfe));
-            environment.last.push(report(0x05, 0x02, 0xfe));
-            await waitFor(() => monitor.status.layer === 2, 'layer 2');
-            let paired = 0;
-            monitor.on('pair-again', () => paired++);
-            environment.resume!();
-            await waitFor(() => paired === 1, 'pairing');
-            // Older firmware only says it when it changes.
-            expect(monitor.status.layer).toBe(expected);
-            monitor.stop();
-        }
+    it('tells each time that the keyboard says its layer, before the status, even if it is the same', async () => {
+        const { monitor, environment } = setup();
+        await waitFor(() => monitor.status.device === 'connected', 'connected');
+        const seen: (number | null)[] = [];
+        monitor.on('layer-told', () => seen.push(monitor.status.layer));
+        environment.last.push(report(0x05, 0x02, 0xfe));
+        await waitFor(() => monitor.status.layer === 2, 'layer 2');
+        environment.last.push(report(0x05, 0x02, 0xfe));
+        await waitFor(() => seen.length === 2, 'the same again');
+        expect(seen).toEqual([null, 2]);
+        monitor.stop();
     });
 
     it('forgets the firmware when the keyboard goes away', async () => {

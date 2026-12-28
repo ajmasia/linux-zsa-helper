@@ -38,7 +38,10 @@ function setup() {
         remember();
     };
     const wait = (ms = 1000) => void vi.advanceTimersByTime(ms);
-    const report = (layer: number) => update({ layer });
+    const report = (layer: number) => {
+        memory.layerTold();
+        update({ layer });
+    };
     return {
         asked, model, wait, report, update,
         rest(layer: number) {
@@ -66,12 +69,11 @@ function setup() {
         load(isLoaded: boolean) {
             loaded = isLoaded;
         },
-        /** The computer woke up, and the keyboard is paired again on the same connection. */
-        wake(layer: number) {
-            memory.forgetConnection();
-            update({ layer: null });
+        /** The computer woke up. The keyboard is paired again later, on the same connection. */
+        wake() {
+            memory.resumed();
+            model.forgetKeys();
             update({ protocol: 6 });
-            report(layer);
         },
         flash(titles: string[], { autoMouse, oneShot, tapToggle }: { autoMouse?: number; oneShot?: number; tapToggle?: number } = {}) {
             const keys = [{ code: 'OSL', layer: oneShot }, { code: 'TT', layer: tapToggle }]
@@ -153,11 +155,12 @@ describe('BaseLayerMemory', () => {
         expect(asked).toEqual([4, 4]);
     });
 
-    it('does not lose it either when a layer is held after that', () => {
+    // Layer 1 can also be turned on to stay.
+    it.each([1, 2])('does not lose it either when layer %i is held after that', layer => {
         const { connect, press, release, rest, unplug, asked } = rested();
         connect();
         press();
-        rest(2);
+        rest(layer);
         release();
         rest(0);
         unplug();
@@ -166,25 +169,43 @@ describe('BaseLayerMemory', () => {
     });
 
     it('brings back the layer after suspending, when the keyboard lost its power but not its connection', () => {
-        const { connect, rest, wait, wake, asked } = setup();
+        const { connect, rest, wait, wake, report, asked } = setup();
         connect();
         rest(4);
-        wake(0);
-        expect(asked).toEqual([4]);
-        wait();
-        wake(0);
-        expect(asked).toEqual([4, 4]);
+        for (const times of [1, 2]) {
+            wake();
+            wait();
+            report(0);
+            expect(asked).toEqual(Array.from({ length: times }, () => 4));
+            rest(4);
+        }
     });
 
     it('does nothing after suspending when the keyboard goes on where it was', () => {
-        const { connect, rest, wait, wake, asked } = setup();
+        const { connect, rest, wake, asked } = setup();
         connect();
         rest(4);
-        wake(4);
-        wait();
+        wake();
+        rest(4);
         rest(0);
-        wake(0);
+        wake();
+        rest(0);
         expect(asked).toEqual([]);
+    });
+
+    it('waits for a layer that is held while the keyboard is paired again', () => {
+        const { connect, rest, wait, wake, press, report, release, asked } = setup();
+        connect();
+        rest(4);
+        wake();
+        press();
+        rest(1);
+        report(1);
+        wait();
+        expect(asked).toEqual([]);
+        release();
+        report(0);
+        expect(asked).toEqual([4]);
     });
 
     it('remembers a layer that stays after some taps', () => {

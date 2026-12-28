@@ -27,8 +27,10 @@ export class BaseLayerMemory {
     private returned = false;
     /** Layers it rested on before its layout was known. */
     private early = new Set<number>();
-    /** A layer has been asked for, and the keyboard has not left its first one yet. */
-    private asked = false;
+    /** The layer asked for, until the keyboard goes to it, or the user to another one. */
+    private asked: number | null = null;
+    /** The computer woke up, and the last layer that is known may no longer be the active one. */
+    private outdated = false;
 
     constructor(
         private readonly store: RememberedLayersStore,
@@ -43,7 +45,7 @@ export class BaseLayerMemory {
             return;
         }
         const { protocol, layer: active } = keyboard;
-        if (protocol === null || protocol < LAYER_ON_PAIRING_PROTOCOL || active === null) {
+        if (protocol === null || protocol < LAYER_ON_PAIRING_PROTOCOL || active === null || this.outdated) {
             return;
         }
         const layout = flashedLayout(keyboard, status);
@@ -55,27 +57,38 @@ export class BaseLayerMemory {
             return;
         }
         const temporary = temporaryLayers(layout);
-        if (active !== first && !temporary.has(active)) {
-            this.asked = false;
-        }
         // The keyboard does not tell about keys pressed since before connecting, so one may be holding a layer.
         const chosen = resting === active && !temporary.has(active) ? resting : null;
+        if (active === this.asked || (chosen !== null && chosen !== first)) {
+            this.asked = null;
+        }
         const layer = this.returned ? null : this.layerToBringBack(layout, first, active, chosen, temporary);
         if (layer !== null) {
-            this.asked = true;
+            this.asked = layer;
             // It may fail at once and call this again: nothing here is up to date after it.
             this.onReturn(layer);
-        } else if (!this.asked && chosen !== null) {
+        } else if (this.asked === null && chosen !== null) {
             // While asked, it rests on its first layer, which is not what the user chose.
             this.remember(layout, chosen);
         }
     }
 
-    /** Also after suspending: the keyboard may have lost its power, even when its connection goes on. */
-    forgetConnection(): void {
+    /** After suspending, the keyboard may have lost its power, even when its connection goes on. */
+    resumed(): void {
+        this.forgetConnection();
+        this.outdated = true;
+    }
+
+    /** The keyboard says its layer, which comes in the next update. */
+    layerTold(): void {
+        this.outdated = false;
+    }
+
+    private forgetConnection(): void {
         this.returned = false;
         this.early.clear();
-        this.asked = false;
+        this.asked = null;
+        this.outdated = false;
     }
 
     private layerToBringBack(layout: Layout, first: number, active: number, chosen: number | null, temporary: ReadonlySet<number>): number | null {
