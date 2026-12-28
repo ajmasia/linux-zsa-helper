@@ -3,7 +3,7 @@ import type { Key, Layout, Navigator } from '../src/core/layout/model.js';
 import { DEFAULT_RULES, OverlayModel } from '../src/core/overlay/model.js';
 import type { OverlayState } from '../src/core/overlay/scene.js';
 import type { Scheduler } from '../src/core/scheduler.js';
-import { INITIAL_STATUS, type KeyboardStatus } from '../src/core/status.js';
+import { INITIAL_STATUS, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
 
 const scheduler: Scheduler = {
     schedule: (callback, delayMs) => setTimeout(callback, delayMs),
@@ -452,6 +452,49 @@ describe('OverlayModel', () => {
             press();
             expect(states.at(-1)!.pressed).toEqual([LETTER_INDEX]);
         });
+    });
+
+    describe('preview', () => {
+        it('shows the layer in use for a moment, and again from the last change', () => {
+            const { model, rest, seen } = setup();
+            rest(0);
+            model.preview();
+            expect(seen()).toEqual(['Linux']);
+            vi.advanceTimersByTime(1000);
+            model.preview();
+            vi.advanceTimersByTime(1499);
+            expect(seen()).toEqual([]);
+            vi.advanceTimersByTime(1);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('leaves a pinned overlay as it was', () => {
+            const { model, rest, seen } = setup();
+            rest(0);
+            model.togglePin();
+            model.preview();
+            vi.advanceTimersByTime(5000);
+            expect(seen()).toEqual(['Linux']);
+            expect(model.pinned).toBe(true);
+        });
+
+        it('shows nothing without a keyboard', () => {
+            const { model, seen } = setup();
+            model.preview();
+            expect(seen()).toEqual([]);
+        });
+    });
+
+    it('tells the layer the keyboard rests on, and when it changes', () => {
+        const told: (number | null)[] = [];
+        const model: OverlayModel = new OverlayModel(scheduler, () => {}, () => told.push(model.base));
+        expect(model.base).toBeNull();
+        const layout: LayoutStatus = { state: 'loaded', layout: makeLayout(), source: 'cache', refreshError: null, notSaved: null };
+        for (const layer of [0, 1]) {
+            model.setStatus({ ...INITIAL_STATUS, device: 'connected', layer }, layout);
+            vi.advanceTimersByTime(100);
+        }
+        expect(told).toEqual([0, 1]);
     });
 
     describe('with the rules of the user', () => {

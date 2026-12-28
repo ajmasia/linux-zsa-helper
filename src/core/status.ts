@@ -55,6 +55,9 @@ export type ShortcutStatus =
      */
     | { state: 'ready'; trigger: string; stale: boolean };
 
+/** How the icon of the top bar is. `unavailable`: the desktop shows no icons of apps. */
+export type TrayStatus = 'starting' | 'shown' | 'hidden' | 'unavailable';
+
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'pending';
 
 export interface StatusRow {
@@ -124,6 +127,55 @@ export function describeOverlay(status: OverlayStatus): StatusRow {
     }
 }
 
+/** The same as the rows of the window, in a few words for the menu of the top bar. */
+export function statusLines(status: KeyboardStatus, layout: LayoutStatus): string[] {
+    const name = status.deviceName ?? 'ZSA keyboard';
+    switch (status.device) {
+        case 'stopped':
+            return ['Not running'];
+        case 'searching':
+            return ['Looking for your ZSA keyboard…'];
+        case 'permission-denied':
+            return [`No permission to read the ${name}`];
+        case 'unsupported':
+            return [`${name} is not supported, only the Voyager is`];
+        case 'no-oryx':
+            return [`${name} connected`, 'This firmware is not an Oryx layout'];
+        case 'connected':
+            return [`${name} connected`, ...layoutLines(status, layout)];
+    }
+}
+
+function layoutLines({ firmware, oryxFirmware, layer }: KeyboardStatus, status: LayoutStatus): string[] {
+    if (firmware === null) {
+        return ['Reading the firmware…'];
+    }
+    if (!oryxFirmware) {
+        return ['This firmware is not an Oryx layout'];
+    }
+    if (status.state === 'failed') {
+        return ['The layout could not be loaded'];
+    }
+    const layout = status.state === 'none' ? null : status.layout;
+    if (!layout) {
+        return ['Loading the layout…'];
+    }
+    const outdated = status.state === 'loaded' && status.source === 'stale-cache';
+    return [
+        `${layout.title}, revision ${layout.revisionId}${outdated ? ', out of date' : ''}`,
+        `Active layer: ${layer === null ? 'unknown until it changes' : layerName(layout, layer)}`,
+    ];
+}
+
+/** The keys alone, or nothing without a shortcut that works. `label` is as in `describeShortcut`. */
+export function shortcutKeys(status: ShortcutStatus, label: (accelerator: string) => string): string {
+    if (status.state !== 'ready' || !status.trigger) {
+        return '';
+    }
+    const accelerator = /(?:<\w+>)*[^\s<>]+$/.exec(status.trigger)?.[0];
+    return (accelerator && label(accelerator)) || status.trigger;
+}
+
 /** The keys come as `Press <Alt><Super>k`; `label` turns the accelerator into what the user reads. */
 export function describeShortcut(status: ShortcutStatus, label: (accelerator: string) => string): string {
     switch (status.state) {
@@ -131,8 +183,7 @@ export function describeShortcut(status: ShortcutStatus, label: (accelerator: st
             if (!status.trigger) {
                 return 'It has no keys';
             }
-            const accelerator = /(?:<\w+>)*[^\s<>]+$/.exec(status.trigger)?.[0];
-            const keys = (accelerator && label(accelerator)) || status.trigger;
+            const keys = shortcutKeys(status, label);
             return status.stale ? `${keys}. If it does not work, log out and in again` : keys;
         }
         case 'asking':

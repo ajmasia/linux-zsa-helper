@@ -1,7 +1,7 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
 import { waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
-import type { Scheduler } from '../scheduler.js';
+import { Timer, type Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
 import { NO_LOCKS, sceneFor, type LockState, type OverlayState, type Scene } from './scene.js';
@@ -30,6 +30,9 @@ export interface Rules {
 
 export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {} };
 
+/** How long the overlay shows to see a change of its look. */
+const PREVIEW_MS = 1500;
+
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
     private readonly baseLayer: BaseLayerTracker;
@@ -40,7 +43,8 @@ export class OverlayModel {
     private scene: Scene | null = null;
     private visible = false;
     /** Pinned by the user: it shows every layer, the base one included. */
-    private pinned = false;
+    private pinnedByUser = false;
+    private readonly previewTimer: Timer;
     private rules = DEFAULT_RULES;
     private screenLocked = false;
     private lightKeys = true;
@@ -51,9 +55,24 @@ export class OverlayModel {
     constructor(
         scheduler: Scheduler,
         private readonly onChange: (state: OverlayState) => void,
+        /** The keyboard has come to rest on another layer. */
+        onBase: () => void = () => {},
     ) {
-        this.baseLayer = new BaseLayerTracker(scheduler, () => this.update());
+        this.previewTimer = new Timer(scheduler);
+        this.baseLayer = new BaseLayerTracker(scheduler, () => {
+            this.update();
+            onBase();
+        });
         this.visibility = new LayerVisibility(scheduler, () => this.refresh());
+    }
+
+    get pinned(): boolean {
+        return this.pinnedByUser;
+    }
+
+    /** The layer the keyboard rests on, or null without a layout. */
+    get base(): number | null {
+        return this.activeLayer()?.base ?? null;
     }
 
     setStatus(keyboard: KeyboardStatus, layout: LayoutStatus): void {
@@ -79,7 +98,13 @@ export class OverlayModel {
     }
 
     togglePin(): void {
-        this.pinned = !this.pinned;
+        this.pinnedByUser = !this.pinnedByUser;
+        this.refresh();
+    }
+
+    /** Shows the overlay for a moment, whatever the active layer is. */
+    preview(): void {
+        this.previewTimer.start(() => this.refresh(), PREVIEW_MS);
         this.refresh();
     }
 
@@ -120,6 +145,7 @@ export class OverlayModel {
     stop(): void {
         this.baseLayer.reset();
         this.visibility.stop();
+        this.previewTimer.cancel();
     }
 
     private endsOneShot(row: number, col: number): boolean {
@@ -167,7 +193,7 @@ export class OverlayModel {
 
     private refresh(): void {
         const active = this.activeLayer();
-        const pinned = this.pinned && active !== null;
+        const pinned = (this.pinnedByUser || this.previewTimer.running) && active !== null;
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
