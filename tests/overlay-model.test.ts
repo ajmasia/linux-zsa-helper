@@ -193,6 +193,19 @@ describe('OverlayModel', () => {
             expect(seen()).toEqual([null]);
         });
 
+        it('is not the base, even if the layout was not known yet', () => {
+            const layout = oneShot();
+            const { model, rest, press, release, seen } = setup(layout);
+            const keyboard = (layer: number): KeyboardStatus => ({ ...INITIAL_STATUS, device: 'connected', layer });
+            model.setStatus(keyboard(0), { state: 'loading', layout: null });
+            press(LAYER_KEY);
+            model.setStatus(keyboard(3), { state: 'loading', layout: null });
+            release(LAYER_KEY);
+            vi.advanceTimersByTime(1000);
+            rest(3);
+            expect(seen()).toEqual(['Symbols']);
+        });
+
         it.each([{ tap: { code: 'KC_LEFT_SHIFT' } }, { tap: { code: 'KC_LEFT_SHIFT' }, customLabel: 'Shift' }])(
             'does not count a modifier as that key',
             modifier => {

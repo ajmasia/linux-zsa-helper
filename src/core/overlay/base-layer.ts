@@ -35,7 +35,8 @@ export class BaseLayerTracker {
     setTemporaryLayers(autoMouse: ReadonlySet<number>, oneShot: ReadonlySet<number>): void {
         this.autoMouse = autoMouse;
         this.oneShot = oneShot;
-        if (this.base !== null && autoMouse.has(this.base)) {
+        // It may have been taken as the base before knowing the layout.
+        if (this.base !== null && (autoMouse.has(this.base) || oneShot.has(this.base))) {
             this.base = null;
         }
         this.settle();
