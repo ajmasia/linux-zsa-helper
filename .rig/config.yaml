@@ -1,0 +1,29 @@
+shared: false
+tracker:
+  kind: github
+  repo: ajmasia/linux-zsa-helper
+forge:
+  kind: github
+  repo: ajmasia/linux-zsa-helper
+commands:
+  build: pnpm build
+  test: pnpm test
+  test_changed: pnpm vitest run --changed {base}
+  typecheck: pnpm typecheck
+  lint: pnpm lint
+worktree:
+  setup: pnpm install --frozen-lockfile
+capture:
+  host: attach
+git:
+  base: main
+  branch: "{type}/{ticket}-{slug}"
+  commits: conventional
+  history: rebase
+  pr:
+    confirm_people: false
+language:
+  default: en
+vault_project: linux-zsa-helper
+policy:
+  profile: standard

@@ -1,0 +1,27 @@
+# linux-zsa-helper
+
+GTK4 app for Linux that shows a floating overlay with the active layer of a ZSA Voyager keyboard.
+Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its siblings are
+`macos-zsa-helper` and
+`gnome-shell-extension-zsa-helper`.
+
+## Commits
+
+- Semantic and atomic, in English: [Conventional Commits](https://www.conventionalcommits.org),
+  `type(scope): summary`.
+- Short titles. Explain what changed and why in the body, only where the title is not enough.
+- **No references to Claude or AI** in commits, tags, pull requests or code: no `Co-Authored-By`
+  trailers and no "generated with" lines.
+- Work goes in an issue branch and a pull request, never straight to `main`. The user merges.
+
+## Versions and changelog
+
+- [Semantic Versioning](https://semver.org), with `vX.Y.Z` tags.
+- `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Changes the user
+  of the app notices go under `Unreleased`, written for that user.
+- A release is a `chore(release): X.Y.Z` commit that moves `Unreleased` to the new version and
+  updates the version of the app.
+
+## License
+
+GPL-3.0-or-later.
