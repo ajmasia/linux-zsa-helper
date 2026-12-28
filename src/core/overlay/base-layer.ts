@@ -66,10 +66,12 @@ export class BaseLayerTracker {
         this.settle();
     }
 
-    /** For when releases may have been lost: otherwise those keys would count as held for ever. */
+    /**
+     * For when releases may have been lost: otherwise those keys would count as held for ever. The
+     * key of the layer may still be held, so only what the keyboard reports next can change the base.
+     */
     forgetKeys(): void {
         this.pressed.clear();
-        this.settle();
     }
 
     /** Another keyboard, or the same one after losing its power, starts from scratch. */

@@ -353,6 +353,17 @@ describe('OverlayModel', () => {
             expect(seen()).toEqual([]);
         });
 
+        it('goes on showing a layer that is held while the computer wakes up', () => {
+            const { model, letGo, seen } = showing();
+            seen();
+            model.forgetKeys();
+            vi.advanceTimersByTime(5000);
+            expect(seen()).toEqual([]);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([null]);
+        });
+
         it('tells the locks only when they change', () => {
             const { model, states } = showing();
             const count = states.length;
