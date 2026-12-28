@@ -62,7 +62,7 @@ async function run() {
     GLib.file_set_contents(KEYBOARD, 'none');
     const app = launch();
     check('the window opens', await until(() => windows().length === 1, 10000));
-    for (const state of ['none', 'voyager', 'denied', 'moonlander']) {
+    for (const state of ['none', 'voyager', 'flashed', 'denied', 'moonlander']) {
         GLib.file_set_contents(KEYBOARD, state);
         await wait(700);
         await screenshot(state);

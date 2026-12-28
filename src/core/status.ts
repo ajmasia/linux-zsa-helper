@@ -1,3 +1,4 @@
+import type { Layout, Navigator } from './layout/model.js';
 import { SUPPORTED_PROTOCOL_VERSIONS } from './oryx/commands.js';
 
 /** What the app knows about the keyboard, for the window to show. */
@@ -10,6 +11,8 @@ export interface KeyboardStatus {
     firmware: string | null;
     /** Whether the firmware id is an Oryx layout/revision pair. */
     oryxFirmware: boolean;
+    /** Index of the active layer; null until the keyboard says it. */
+    layer: number | null;
     /** Last unexpected problem, for troubleshooting. */
     lastError: string | null;
 }
@@ -21,8 +24,20 @@ export const INITIAL_STATUS: KeyboardStatus = {
     protocol: null,
     firmware: null,
     oryxFirmware: false,
+    layer: null,
     lastError: null,
 };
+
+/** Where a layout came from. `stale-cache`: an older saved revision, as the flashed one could not be loaded. */
+export type LayoutSource = 'cache' | 'oryx-api' | 'keymapp' | 'stale-cache';
+
+/** What the app knows about the layout flashed on the keyboard. */
+export type LayoutStatus =
+    | { state: 'none' }
+    | { state: 'loading'; layout: Layout | null }
+    /** `refreshError`: why it could not be downloaded again; the copy at hand is still in use. `notSaved`: why it was not. */
+    | { state: 'loaded'; layout: Layout; source: LayoutSource; refreshError: string | null; notSaved: string | null }
+    | { state: 'failed'; reasons: string[] };
 
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'pending';
 
@@ -40,7 +55,7 @@ export function isVoyager(productId: number | null): boolean {
 }
 
 /** The rows of the window, from the cable to the firmware. */
-export function describeStatus(status: KeyboardStatus): StatusRow[] {
+export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { state: 'none' }): StatusRow[] {
     const rows: StatusRow[] = [];
 
     switch (status.device) {
@@ -71,12 +86,68 @@ export function describeStatus(status: KeyboardStatus): StatusRow[] {
     }
 
     if (status.device === 'connected') {
-        rows.push(describeProtocol(status.protocol), describeFirmware(status));
+        rows.push(describeProtocol(status.protocol), describeFirmware(status), ...describeLayout(status, layout));
     }
     if (status.lastError) {
         rows.push({ title: 'Last problem', value: status.lastError, level: 'warning' });
     }
     return rows;
+}
+
+function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatus): StatusRow[] {
+    const title = 'Layout';
+    if (status.state === 'none') {
+        return [];
+    }
+    if (status.state === 'failed') {
+        return [{ title, value: `It could not be loaded: ${status.reasons.join('; ')}`, level: 'error' }];
+    }
+
+    const { layout } = status;
+    const rows: StatusRow[] = [];
+    if (status.state === 'loading') {
+        rows.push({ title, value: 'Loading', level: 'pending' });
+    } else {
+        const name = `${status.layout.title} (${status.layout.layoutId}/${status.layout.revisionId})`;
+        if (status.source === 'stale-cache') {
+            const flashed = firmware?.split('/')[1] ?? 'on the keyboard';
+            rows.push({ title, value: `${name}, out of date: revision ${flashed} could not be downloaded`, level: 'warning' });
+        } else if (status.refreshError !== null) {
+            rows.push({ title, value: `${name}, from ${SOURCES[status.source]}. It could not be downloaded again: ${status.refreshError}`, level: 'warning' });
+        } else if (status.notSaved !== null) {
+            rows.push({ title, value: `${name}, from ${SOURCES[status.source]}. It could not be saved: ${status.notSaved}`, level: 'warning' });
+        } else {
+            rows.push({ title, value: `${name}, from ${SOURCES[status.source]}`, level: 'ok' });
+        }
+    }
+    if (layout) {
+        rows.push(
+            layer === null
+                ? { title: 'Active layer', value: 'Waiting for the keyboard', level: 'pending' }
+                : { title: 'Active layer', value: layerName(layout, layer), level: 'ok' },
+            { title: 'Navigator', value: describeNavigators(layout), level: 'ok' },
+        );
+    }
+    return rows;
+}
+
+const SOURCES: Record<Exclude<LayoutSource, 'stale-cache'>, string> = {
+    cache: 'the saved copy',
+    'oryx-api': 'Oryx',
+    keymapp: "Keymapp's copy",
+};
+
+export function layerName(layout: Layout, index: number): string {
+    return layout.layers.find(layer => layer.index === index)?.title ?? `Layer ${index}`;
+}
+
+/** E.g. `Trackpad (right), auto-mouse: Mouse`, or `None`. */
+function describeNavigators(layout: Layout): string {
+    const describe = ({ side, kind, automouseLayer }: Navigator): string => {
+        const name = kind === 'unknown' ? 'Navigator' : kind[0]!.toUpperCase() + kind.slice(1);
+        return automouseLayer === undefined ? `${name} (${side})` : `${name} (${side}), auto-mouse: ${layerName(layout, automouseLayer)}`;
+    };
+    return layout.navigators.map(describe).join('; ') || 'None';
 }
 
 function describeProtocol(protocol: number | null): StatusRow {

@@ -22,6 +22,7 @@ overrides:
   '@girs/harfbuzz-0.0': 10.4.0-4.0.0-beta.36
   '@girs/pango-1.0': 1.56.4-4.0.0-beta.36
   '@girs/pangocairo-1.0': 1.0.0-4.0.0-beta.36
+  '@girs/soup-3.0': 3.6.5-4.0.0-beta.36
 
 importers:
 
@@ -36,6 +37,9 @@ importers:
       '@girs/gtk-4.0':
         specifier: 4.19.1-4.0.0-beta.36
         version: 4.19.1-4.0.0-beta.36
+      '@girs/soup-3.0':
+        specifier: 3.6.5-4.0.0-beta.36
+        version: 3.6.5-4.0.0-beta.36
       '@types/node':
         specifier: ^24.13.6
         version: 24.19.5
@@ -98,6 +102,9 @@ packages:
 
   '@girs/pangocairo-1.0@1.0.0-4.0.0-beta.36':
     resolution: {integrity: sha512-1aPFLdQb7nGA/ZpXog9phqd6KakNnlU8RFfhKBWf4tx94Yw3ed7RL6jrp1SKDsA8ubxAALfXuvlsQgPP3nfXvg==}
+
+  '@girs/soup-3.0@3.6.5-4.0.0-beta.36':
+    resolution: {integrity: sha512-zYHJmDjuYcrLeRY15ICngr4WZX+g6bpPQmjUOcIlvl54dc4pwyj5ic17FM4GOeDxjAO/FYBE0dL2azmg26jKfQ==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -914,6 +921,14 @@ snapshots:
       '@girs/gobject-2.0': 2.84.4-4.0.0-beta.36
       '@girs/harfbuzz-0.0': 10.4.0-4.0.0-beta.36
       '@girs/pango-1.0': 1.56.4-4.0.0-beta.36
+
+  '@girs/soup-3.0@3.6.5-4.0.0-beta.36':
+    dependencies:
+      '@girs/gio-2.0': 2.84.4-4.0.0-beta.36
+      '@girs/gjs': 4.0.0-beta.36
+      '@girs/glib-2.0': 2.84.4-4.0.0-beta.36
+      '@girs/gmodule-2.0': 2.0.0-4.0.0-beta.36
+      '@girs/gobject-2.0': 2.84.4-4.0.0-beta.36
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

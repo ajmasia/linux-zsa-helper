@@ -19,6 +19,7 @@
     "@girs/adw-1": "1.8.0-4.0.0-beta.36",
     "@girs/gjs": "4.0.0-beta.36",
     "@girs/gtk-4.0": "4.19.1-4.0.0-beta.36",
+    "@girs/soup-3.0": "3.6.5-4.0.0-beta.36",
     "@types/node": "^24.13.6",
     "oxlint": "^1.99.0",
     "typescript": "^7.0.2",
@@ -42,7 +43,8 @@
       "@girs/gtk-4.0": "4.19.1-4.0.0-beta.36",
       "@girs/harfbuzz-0.0": "10.4.0-4.0.0-beta.36",
       "@girs/pango-1.0": "1.56.4-4.0.0-beta.36",
-      "@girs/pangocairo-1.0": "1.0.0-4.0.0-beta.36"
+      "@girs/pangocairo-1.0": "1.0.0-4.0.0-beta.36",
+      "@girs/soup-3.0": "3.6.5-4.0.0-beta.36"
     }
   }
 }

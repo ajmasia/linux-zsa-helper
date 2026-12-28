@@ -1,6 +1,6 @@
 import Gio from 'gi://Gio';
 
-// Promise-based variants of the Gio async methods used by the device and layout services.
+// Promise-based variants of the Gio async methods used by the app.
 Gio._promisify(Gio.File.prototype, 'enumerate_children_async', 'enumerate_children_finish');
 Gio._promisify(Gio.File.prototype, 'load_contents_async', 'load_contents_finish');
 Gio._promisify(Gio.File.prototype, 'open_readwrite_async', 'open_readwrite_finish');
