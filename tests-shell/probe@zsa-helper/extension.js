@@ -33,16 +33,23 @@ async function until(predicate, ms = 5000) {
 
 const windows = () => global.get_window_actors().map(actor => actor.meta_window).filter(w => w.title === 'ZSA Helper');
 
-function launch() {
+/** The app that the others started after it talk to. */
+let running = null;
+
+function launch(...args) {
     const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
     launcher.setenv('ZSA_FAKE_KEYBOARD', KEYBOARD, true);
-    // What an earlier start wrote would be read again.
-    GLib.unlink(`${OUT}/app.log`);
-    launcher.set_stdout_file_path(`${OUT}/app.log`);
+    if (!running?.running) {
+        // What an earlier start wrote would be read again. One more start of the same app writes nothing.
+        GLib.unlink(`${OUT}/app.log`);
+        launcher.set_stdout_file_path(`${OUT}/app.log`);
+    }
     launcher.set_stderr_file_path(`${OUT}/app.err`);
-    const app = launcher.spawnv(['gjs', '-m', APP]);
+    const app = launcher.spawnv(['gjs', '-m', APP, ...args]);
     app.running = true;
+    running = running?.running ? running : app;
     app.wait_async(null, () => (app.running = false));
+    app.endedWell = () => !app.running && app.get_if_exited() && app.get_exit_status() === 0;
     return app;
 }
 
@@ -111,7 +118,7 @@ async function checkWindow() {
     check('the first one is still running', app.running && windows().length === 1);
 
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
@@ -384,9 +391,108 @@ async function checkShortcut() {
     await until(() => windows().length === 1, 10000);
     check('it does not ask on the next start', await says('Ctrl+F9') && !dialog());
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
     target.force_exit();
+}
+
+async function checkPreferences() {
+    const { click, dialog } = shortcutTools();
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const app = launch('--background');
+    const question = await until(dialog, 10000);
+    await wait(700);
+    const frame = question.get_frame_rect();
+    await click(frame.x + 45, frame.y + 22);
+    check('started in the background, it shows no window', app.running && windows().length === 0);
+    const again = launch('--background');
+    await until(() => !again.running, 8000);
+    await wait(300);
+    check('nor does it when it is already running', !again.running && windows().length === 0);
+    launch();
+    check('opening it shows the window', await until(() => windows().length === 1, 8000));
+    for (const page of ['status', 'general', 'appearance']) {
+        GLib.file_set_contents(`${KEYBOARD}-page`, page);
+        await wait(700);
+        await screenshot(page);
+    }
+    windows()[0].delete(global.get_current_time());
+
+    const hold = async () => {
+        GLib.file_set_contents(KEYBOARD, 'hold');
+        const shown = await until(overlay, 1000);
+        await wait(400);
+        return shown;
+    };
+    const release = async () => {
+        GLib.file_set_contents(KEYBOARD, 'release');
+        await until(() => !overlay(), 2000);
+    };
+    const size = () => {
+        const { width, height } = overlay().get_frame_rect();
+        return [width, height];
+    };
+    const sized = scale => near(size()[0], OVERLAY_SIZE.width * scale) && near(size()[1], OVERLAY_SIZE.height * scale);
+    check('control: the overlay shows at its own size', await hold() && sized(1));
+    set('scale', '1.5');
+    await wait(500);
+    check('it changes its size at once', sized(1.5));
+    const { x, y, width, height } = overlay().get_frame_rect();
+    const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+    check('it stays at the bottom centre', near(x + width / 2, area.x + area.width / 2) && near(y + height, area.y + area.height - 48));
+    set('scale', '1.0');
+    await wait(500);
+
+    // Inside the panel, away from the keys.
+    const panel = async () => {
+        const { red, green, blue } = await colorAt(300, 20);
+        return `${red},${green},${blue}`;
+    };
+    const before = await panel();
+    set('opacity', '0.3');
+    await wait(500);
+    check('it changes its opacity at once', await panel() !== before);
+    set('opacity', '1.0');
+    await wait(500);
+    const opaque = await panel();
+    set('keys-only', 'true');
+    await wait(500);
+    check('it hides the panel at once', await panel() !== opaque);
+    await screenshot('keys-only');
+    await release();
+
+    const turn = async title => {
+        GLib.file_set_contents(`${KEYBOARD}-switch`, title);
+        await wait(500);
+    };
+    await turn('Nav');
+    check('the window tells the quiet layers', await until(() => written('app', 'Layers: All of them show the overlay but Nav') > 0));
+    check('a quiet layer does not show the overlay', !await hold());
+    await turn('Nav');
+    check('it shows once the layer is not quiet', await until(overlay, 2000));
+    await release();
+    const entry = `${GLib.get_user_config_dir()}/autostart/${APP_ID}.desktop`;
+    const exists = () => GLib.file_test(entry, GLib.FileTest.EXISTS);
+    const off = !exists();
+    await turn('Open at login');
+    check('opening at login is off, and can be switched on', off && exists());
+    await turn('Open at login');
+    check('and off again', !exists());
+    const folder = GLib.path_get_dirname(entry);
+    const usual = () => written('app', 'Open at login: In the background, without this window');
+    GLib.chmod(folder, 0o500);
+    await turn('Open at login');
+    check('the window tells that it could not be changed', !exists() && await until(() => written('app', 'Open at login: It could not be changed') > 0));
+    GLib.chmod(folder, 0o700);
+    const seen = usual();
+    await turn('Open at login');
+    check('and no longer does once it works', exists() && await until(() => usual() > seen));
+    set('show-on-hold', 'false');
+    await wait(300);
+    check('it can stop showing on its own', !await hold());
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
 }
 
 async function checkRefusedShortcut() {
@@ -410,7 +516,7 @@ async function checkRefusedShortcut() {
     activate('ask-shortcut');
     check('it asks when the user wants to', await until(dialog, 8000));
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
@@ -425,14 +531,14 @@ async function checkWithoutXWayland() {
     await wait(500);
     check('the app goes on without the overlay', app.running && !overlay());
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

@@ -4,7 +4,7 @@ import PangoCairo from 'gi://PangoCairo';
 import { navigatorRect } from '../core/geometry/navigator.js';
 import { VOYAGER_HEIGHT, VOYAGER_KEYS, VOYAGER_WIDTH } from '../core/geometry/voyager.js';
 import type { KeyLabel } from '../core/labels/resolve.js';
-import type { OverlayState, Scene } from '../core/overlay/scene.js';
+import type { Look, OverlayState, Scene } from '../core/overlay/scene.js';
 
 /** Sizes in logical pixels, the same as the GNOME extension. */
 const KEY_SIZE = 50;
@@ -15,6 +15,12 @@ const PADDING = { top: 12, side: 18, bottom: 18 };
 const HEADER_HEIGHT = 30;
 const TITLE_FONT = 14;
 const DOT_SIZE = 10;
+const DOT_GAP = 8;
+/** The most that the name of the layer takes between the halves. */
+const PILL_WIDTH = 200;
+const PILL_PADDING = { top: 6, side: 14 };
+/** The row of the inner keys, in key units. */
+const PILL_ROW = 0.5;
 /** Space kept free inside a key, on each side. */
 const KEY_INSET = 3;
 const SUB_FONT = 9;
@@ -59,17 +65,20 @@ export const OVERLAY_SIZE = {
     height: VOYAGER_HEIGHT * UNIT - (UNIT - KEY_SIZE) + PADDING.top + HEADER_HEIGHT + PADDING.bottom,
 };
 
-/** What is lit on the keys. */
-export type Lights = Pick<OverlayState, 'pressed' | 'locks'>;
+/** What is lit on the keys, and whether there is a panel behind them. */
+export type Options = Pick<OverlayState, 'pressed' | 'locks'> & Pick<Look, 'keysOnly'>;
 
-export function drawScene(cr: Cairo.Context, scene: Scene, { pressed, locks }: Lights, makeText: TextMaker): void {
+export function drawScene(cr: Cairo.Context, scene: Scene, { pressed, locks, keysOnly }: Options, makeText: TextMaker): void {
     const { width, height } = OVERLAY_SIZE;
-    roundedRect(cr, 0, 0, width, height, PANEL_RADIUS);
-    fill(cr, PANEL);
-    roundedRect(cr, 0.5, 0.5, width - 1, height - 1, PANEL_RADIUS - 0.5);
-    stroke(cr, PANEL_BORDER, 1);
-
-    drawHeader(cr, scene, makeText);
+    if (keysOnly) {
+        drawPill(cr, scene, makeText);
+    } else {
+        roundedRect(cr, 0, 0, width, height, PANEL_RADIUS);
+        fill(cr, PANEL);
+        roundedRect(cr, 0.5, 0.5, width - 1, height - 1, PANEL_RADIUS - 0.5);
+        stroke(cr, PANEL_BORDER, 1);
+        drawTitle(cr, scene, titleText(scene, makeText), PADDING.side, PADDING.top);
+    }
 
     cr.translate(PADDING.side, PADDING.top + HEADER_HEIGHT);
     scene.labels.forEach((label, i) => {
@@ -92,19 +101,42 @@ export function drawScene(cr: Cairo.Context, scene: Scene, { pressed, locks }: L
     }
 }
 
-function drawHeader(cr: Cairo.Context, { title, color }: Scene, makeText: TextMaker): void {
-    let x = PADDING.side;
-    const dot = color === null ? null : parseColor(color);
+/** Without the panel, the name of the layer has a background of its own, between the halves. */
+function drawPill(cr: Cairo.Context, scene: Scene, makeText: TextMaker): void {
+    const text = titleText(scene, makeText);
+    const around = 2 * PILL_PADDING.side + (hasDot(scene) ? DOT_SIZE + DOT_GAP : 0);
+    const room = PILL_WIDTH - around;
+    if (text.get_pixel_size()[0] > room) {
+        text.set_width(room * Pango.SCALE);
+        text.set_ellipsize(Pango.EllipsizeMode.END);
+    }
+    const [textWidth, textHeight] = text.get_pixel_size();
+    const width = textWidth + around;
+    const height = textHeight + 2 * PILL_PADDING.top;
+    const x = (OVERLAY_SIZE.width - width) / 2;
+    // At the height of the keys next to it.
+    const y = PADDING.top + HEADER_HEIGHT + PILL_ROW * UNIT + (KEY_SIZE - height) / 2;
+    roundedRect(cr, x, y, width, height, height / 2);
+    fill(cr, PANEL);
+    drawTitle(cr, scene, text, x + PILL_PADDING.side, y + PILL_PADDING.top);
+}
+
+function titleText({ title }: Scene, makeText: TextMaker): Pango.Layout {
     const text = makeText(title);
     setFont(text, TITLE_FONT, true);
-    const [, height] = text.get_pixel_size();
+    return text;
+}
+
+const hasDot = ({ color }: Scene): boolean => color !== null && parseColor(color) !== null;
+
+function drawTitle(cr: Cairo.Context, { color }: Scene, text: Pango.Layout, x: number, y: number): void {
+    const dot = color === null ? null : parseColor(color);
     if (dot) {
         cr.newSubPath();
-        cr.arc(x + DOT_SIZE / 2, PADDING.top + height / 2, DOT_SIZE / 2, 0, 2 * Math.PI);
+        cr.arc(x + DOT_SIZE / 2, y + text.get_pixel_size()[1] / 2, DOT_SIZE / 2, 0, 2 * Math.PI);
         fill(cr, dot);
-        x += DOT_SIZE + 8;
     }
-    show(cr, text, x, PADDING.top, TITLE);
+    show(cr, text, x + (dot ? DOT_SIZE + DOT_GAP : 0), y, TITLE);
 }
 
 function drawKey(cr: Cairo.Context, label: KeyLabel, x: number, y: number, pressed: boolean, makeText: TextMaker): void {

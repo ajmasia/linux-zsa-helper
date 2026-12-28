@@ -1,0 +1,211 @@
+import Adw from 'gi://Adw?version=1';
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk?version=4.0';
+import {
+    describeOverlay,
+    describeShortcut,
+    describeStatus,
+    type KeyboardStatus,
+    type LayoutStatus,
+    type OverlayStatus,
+    type ShortcutStatus,
+    type StatusLevel,
+} from '../core/status.js';
+import { errorMessage } from '../lib/errors.js';
+import type { Autostart } from './autostart.js';
+import { LayersRow } from './layers-row.js';
+
+const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
+    ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
+    warning: { icon: 'dialog-warning-symbolic', style: 'warning', name: 'Warning' },
+    error: { icon: 'dialog-error-symbolic', style: 'error', name: 'Error' },
+    pending: { icon: 'content-loading-symbolic', style: 'dim-label', name: 'Waiting' },
+};
+
+/** Whole numbers, which `Gio.Settings.bind()` does not take from a row. */
+const DELAYS = [
+    ['show-delay', 'Delay to show', 'Milliseconds that a layer is held before the overlay shows'],
+    ['hide-delay', 'Delay to hide', 'Milliseconds that it stays after returning to the base layer'],
+] as const;
+
+/** The window of the app: how everything is, and what can be changed. Closing it leaves the app running. */
+export class PreferencesWindow {
+    private readonly window: Adw.ApplicationWindow;
+    private readonly group = new Adw.PreferencesGroup({
+        title: 'Status',
+        description: 'ZSA Helper goes on running when you close this window. Open it again to come back here.',
+    });
+    private readonly shortcut = new Adw.ActionRow({ title: 'Pin the overlay', useMarkup: false });
+    private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
+    private readonly layers: LayersRow;
+    private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
+    private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
+
+    constructor(
+        application: Adw.Application,
+        private readonly settings: Gio.Settings,
+        private readonly autostart: Autostart,
+    ) {
+        this.group.headerSuffix = new Gtk.Button({
+            iconName: 'view-refresh-symbolic',
+            actionName: 'app.refresh-layout',
+            tooltipText: 'Download the layout again',
+            valign: Gtk.Align.CENTER,
+            cssClasses: ['flat'],
+        });
+        this.shortcut.add_suffix(this.shortcutButton);
+        this.layers = new LayersRow(settings);
+
+        const stack = new Adw.ViewStack();
+        const add = (name: string, title: string, iconName: string, groups: Adw.PreferencesGroup[]) => {
+            const page = new Adw.PreferencesPage();
+            groups.forEach(group => page.add(group));
+            stack.add_titled_with_icon(page, name, title, iconName);
+        };
+        add('status', 'Status', 'dialog-information-symbolic', [this.group]);
+        add('general', 'General', 'input-keyboard-symbolic', [this.pinGroup(), this.holdGroup(), this.loginGroup()]);
+        add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.styleGroup(), this.keysGroup()]);
+
+        const header = new Adw.HeaderBar({ titleWidget: new Adw.ViewSwitcher({ stack, policy: Adw.ViewSwitcherPolicy.WIDE }) });
+        header.pack_start(new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' }));
+        const view = new Adw.ToolbarView({ content: stack });
+        view.add_top_bar(header);
+
+        this.window = new Adw.ApplicationWindow({
+            application,
+            title: 'ZSA Helper',
+            content: view,
+            defaultWidth: 640,
+            defaultHeight: 680,
+            hideOnClose: true,
+        });
+    }
+
+    private pinGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Shortcut' });
+        group.add(this.shortcut);
+        return group;
+    }
+
+    private holdGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Show on Its Own', description: 'The shortcut shows every layer, whatever is chosen here.' });
+        group.add(this.switchRow('show-on-hold', 'Show while a layer is held'));
+        for (const [key, title, subtitle] of DELAYS) {
+            const row = Adw.SpinRow.new_with_range(0, 1000, 50);
+            row.title = title;
+            row.subtitle = subtitle;
+            const sync = () => {
+                row.value = this.settings.get_int(key);
+            };
+            sync();
+            row.connect('notify::value', () => {
+                if (row.value !== this.settings.get_int(key)) {
+                    this.settings.set_int(key, row.value);
+                }
+            });
+            this.settings.connect(`changed::${key}`, sync);
+            this.settings.bind('show-on-hold', row, 'sensitive', Gio.SettingsBindFlags.GET);
+            group.add(row);
+        }
+        this.settings.bind('show-on-hold', this.layers.row, 'sensitive', Gio.SettingsBindFlags.GET);
+        group.add(this.layers.row);
+        return group;
+    }
+
+    private loginGroup(): Adw.PreferencesGroup {
+        const { autostart, login: row } = this;
+        const group = new Adw.PreferencesGroup({ title: 'Start' });
+        this.syncLogin();
+        row.connect('notify::active', () => {
+            if (row.active === autostart.enabled) {
+                return;
+            }
+            try {
+                autostart.enabled = row.active;
+                this.syncLogin();
+            } catch (e) {
+                console.warn(`[zsa-helper] opening at login could not be changed: ${errorMessage(e)}`);
+                row.active = autostart.enabled;
+                row.subtitle = 'It could not be changed';
+            }
+        });
+        group.add(row);
+        return group;
+    }
+
+    /** Other tools may change it, and the app may be installed or removed meanwhile. */
+    private syncLogin(): void {
+        const { autostart, login } = this;
+        login.sensitive = autostart.available;
+        login.subtitle = autostart.available ? 'In the background, without this window' : 'It needs ZSA Helper to be installed';
+        login.active = autostart.enabled;
+    }
+
+    private styleGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Style', description: 'Pin the overlay to see the changes.' });
+        group.add(this.switchRow('keys-only', 'Show keys only', 'Without the panel behind them'));
+        for (const [key, title, min, max, step, digits] of [
+            ['opacity', 'Opacity', 0.3, 1, 0.05, 2],
+            ['scale', 'Size', 0.5, 2, 0.1, 1],
+        ] as const) {
+            const row = Adw.SpinRow.new_with_range(min, max, step);
+            row.title = title;
+            row.digits = digits;
+            this.settings.bind(key, row, 'value', Gio.SettingsBindFlags.DEFAULT);
+            group.add(row);
+        }
+        return group;
+    }
+
+    private keysGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Keys' });
+        group.add(this.switchRow('light-pressed-keys', 'Light up pressed keys',
+            'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, that is all you type, passwords too'));
+        return group;
+    }
+
+    private switchRow(key: string, title: string, subtitle = ''): Adw.SwitchRow {
+        const row = new Adw.SwitchRow({ title, subtitle });
+        this.settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+        return row;
+    }
+
+    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus): void {
+        this.shortcut.subtitle = describeShortcut(shortcut, accelerator => {
+            const [ok, key, modifiers] = Gtk.accelerator_parse(accelerator);
+            return ok ? Gtk.accelerator_get_label(key, modifiers) : '';
+        });
+        const askAgain = shortcut.state === 'refused' || shortcut.state === 'unanswered';
+        this.shortcutButton.visible = askAgain || shortcut.state === 'ready';
+        this.shortcutButton.label = askAgain ? 'Ask Again' : 'Change…';
+        this.shortcutButton.actionName = askAgain ? 'app.ask-shortcut' : 'app.change-shortcut';
+
+        this.layers.show(layout.state === 'loaded' || layout.state === 'loading' ? layout.layout : null);
+
+        const rows = [...describeStatus(keyboard, layout), describeOverlay(overlay)];
+        while (this.rows.length > rows.length) {
+            this.group.remove(this.rows.pop()!.row);
+        }
+        while (this.rows.length < rows.length) {
+            const row = new Adw.ActionRow({ useMarkup: false, subtitleSelectable: true });
+            const image = new Gtk.Image();
+            row.add_suffix(image);
+            this.group.add(row);
+            this.rows.push({ row, image });
+        }
+        rows.forEach(({ title, value, level }, i) => {
+            const { row, image } = this.rows[i]!;
+            const { icon, style, name } = LEVELS[level];
+            row.title = title;
+            row.subtitle = value;
+            image.iconName = icon;
+            image.tooltipText = name;
+            image.cssClasses = [style];
+        });
+    }
+
+    present(): void {
+        this.syncLogin();
+        this.window.present();
+    }
+}

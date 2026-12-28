@@ -3,12 +3,11 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkX11 from 'gi://GdkX11?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import { NO_LOCKS, type OverlayState, type Scene } from '../core/overlay/scene.js';
-import { drawScene, OVERLAY_SIZE, type Lights } from './draw.js';
+import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage, type Scene } from '../core/overlay/scene.js';
+import { drawScene, OVERLAY_SIZE, type Options } from './draw.js';
 import { X11 } from './x11.js';
 
 const FADE_MS = 120;
-const OPACITY = 0.92;
 /** Distance to the edge of the screen, in logical pixels. */
 const MARGIN = 48;
 
@@ -23,7 +22,8 @@ export class OverlayWindow {
     private readonly x11 = new X11();
     private readonly fade: Adw.TimedAnimation;
     private scene: Scene | null = null;
-    private lights: Lights = { pressed: [], locks: NO_LOCKS };
+    private look = DEFAULT_LOOK;
+    private options: Options = { pressed: [], locks: NO_LOCKS, keysOnly: false };
     private visible = false;
 
     constructor(private readonly display: GdkX11.X11Display) {
@@ -37,7 +37,7 @@ export class OverlayWindow {
             if (this.scene) {
                 const scale = width / OVERLAY_SIZE.width;
                 cr.scale(scale, scale);
-                drawScene(cr, this.scene, this.lights, text => this.area.create_pango_layout(text));
+                drawScene(cr, this.scene, this.options, text => this.area.create_pango_layout(text));
             }
             cr.$dispose();
         });
@@ -67,12 +67,19 @@ export class OverlayWindow {
         this.surface.connect('notify::scale-factor', place);
     }
 
-    update({ visible, scene, pressed, locks }: OverlayState): void {
+    update({ visible, scene, pressed, locks, look }: OverlayMessage): void {
+        const { scale, opacity } = this.look;
+        this.look = look;
         this.scene = scene;
-        this.lights = { pressed, locks };
+        this.options = { pressed, locks, keysOnly: look.keysOnly };
         this.area.queue_draw();
         if (visible === this.visible) {
-            return;
+            if (visible && look.scale !== scale) {
+                this.place();
+            }
+            if (!visible || look.opacity === opacity) {
+                return;
+            }
         }
         this.visible = visible;
         this.fade.pause();
@@ -83,7 +90,7 @@ export class OverlayWindow {
             this.letClicksThrough();
         }
         this.fade.valueFrom = this.window.opacity;
-        this.fade.valueTo = visible ? OPACITY : 0;
+        this.fade.valueTo = visible ? look.opacity : 0;
         this.fade.play();
     }
 
@@ -94,7 +101,7 @@ export class OverlayWindow {
             return;
         }
         const area = (monitor as GdkX11.X11Monitor).get_workarea();
-        const fit = Math.min(1, (area.width - MARGIN) / OVERLAY_SIZE.width, (area.height - MARGIN) / OVERLAY_SIZE.height);
+        const fit = Math.min(this.look.scale, (area.width - MARGIN) / OVERLAY_SIZE.width, (area.height - MARGIN) / OVERLAY_SIZE.height);
         const width = Math.round(OVERLAY_SIZE.width * fit);
         const height = Math.round(OVERLAY_SIZE.height * fit);
         this.window.set_default_size(width, height);

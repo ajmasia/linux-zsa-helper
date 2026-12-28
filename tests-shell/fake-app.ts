@@ -70,15 +70,54 @@ const application = createApplication({
 
 /** The rows of the window, as the user reads them. */
 function rows(widget: Gtk.Widget): string[] {
-    const found = widget instanceof Adw.ActionRow ? [`${widget.title}: ${widget.subtitle}`] : [];
+    const found = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         found.push(...rows(child));
     }
     return found;
 }
 
+/** Shows the page of the window whose name is in the file, if it is there. */
+const pageFile = `${file}-page`;
+function showPage(widget: Gtk.Widget, name: string): void {
+    if (widget instanceof Adw.ViewStack) {
+        widget.visibleChildName = name;
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        showPage(child, name);
+    }
+}
+
+/** Turns the switch whose title is in the file, as the user does. */
+const switchFile = `${file}-switch`;
+function turnSwitch(widget: Gtk.Widget, title: string): void {
+    if (widget instanceof Adw.SwitchRow && widget.title === title) {
+        // Not `activate()`, which does nothing in a closed list.
+        widget.active = !widget.active;
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        turnSwitch(child, title);
+    }
+}
+
+/** Reads a file of the check once. */
+function take(name: string): string | null {
+    if (!GLib.file_test(name, GLib.FileTest.EXISTS)) {
+        return null;
+    }
+    const text = new TextDecoder().decode(GLib.file_get_contents(name)[1]);
+    GLib.unlink(name);
+    return text;
+}
+
 let said = '';
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+    const page = take(pageFile);
+    const title = take(switchFile);
+    application.get_windows().forEach(window => {
+        if (page) showPage(window, page);
+        if (title) turnSwitch(window, title);
+    });
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {
         said = now;

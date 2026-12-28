@@ -1,10 +1,10 @@
 // The process of the overlay. GTK has one backend for each process, and the overlay needs X11 while
-// the window of the app does not. The app starts it, writes an `OverlayState` in each line of its
+// the window of the app does not. The app starts it, writes an `OverlayMessage` in each line of its
 // input, and closes that input to end it.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import System from 'system';
-import type { OverlayState } from '../core/overlay/scene.js';
+import type { OverlayMessage } from '../core/overlay/scene.js';
 import Gio from '../lib/gio.js';
 import { NO_DISPLAY_EXIT, READY_LINE } from './protocol.js';
 import { openDisplay, OverlayWindow } from './window.js';
@@ -28,7 +28,7 @@ async function follow(): Promise<void> {
         if (line === null) {
             return;
         }
-        overlay.update(JSON.parse(new TextDecoder().decode(line)) as OverlayState);
+        overlay.update(JSON.parse(new TextDecoder().decode(line)) as OverlayMessage);
     }
 }
 

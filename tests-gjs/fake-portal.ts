@@ -20,6 +20,15 @@ const INTERFACES = `<node>
   </interface>
 </node>`;
 
+/** Without the folders of services: the usual configuration would start the ones of the computer, such as the real portal. */
+const BUS_CONFIG = (dir: string) => `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir=${dir}</listen>
+  <policy context="default"><allow send_destination="*"/><allow eavesdrop="true"/><allow own="*"/></policy>
+</busconfig>`;
+
 type Bound = [id: string, details: Record<string, GLib.Variant>][];
 
 /** A bus of its own with a portal that answers like the one of GNOME 48. Nothing gets to the bus of the session. */
@@ -35,7 +44,8 @@ export class FakePortal {
     registered: string[] = [];
     asked: { id: string; description: string; trigger: string }[] = [];
     session = '';
-    private readonly bus = new Gio.TestDBus({ flags: Gio.TestDBusFlags.NONE });
+    private readonly bus: Gio.Subprocess;
+    private readonly address: string;
     private readonly connection: Gio.DBusConnection;
     private name = 0;
     private backend = 0;
@@ -44,14 +54,12 @@ export class FakePortal {
     private client = '';
 
     constructor() {
-        const session = GLib.getenv('DBUS_SESSION_BUS_ADDRESS');
-        this.bus.up();
-        // `up()` takes the place of the bus of the session for the whole process.
-        if (session) {
-            GLib.setenv('DBUS_SESSION_BUS_ADDRESS', session, true);
-        } else {
-            GLib.unsetenv('DBUS_SESSION_BUS_ADDRESS');
-        }
+        // Not `Gio.TestDBus`, which crashes GJS when it ends.
+        const dir = GLib.dir_make_tmp('zsa-helper-bus-XXXXXX');
+        GLib.file_set_contents(`${dir}/bus.conf`, BUS_CONFIG(dir));
+        this.bus = Gio.Subprocess.new(['dbus-daemon', `--config-file=${dir}/bus.conf`, '--nofork', '--print-address'], Gio.SubprocessFlags.STDOUT_PIPE);
+        const [line] = new Gio.DataInputStream({ baseStream: this.bus.get_stdout_pipe()! }).read_line(null);
+        this.address = new TextDecoder().decode(line!);
         this.connection = this.connect();
         const node = Gio.DBusNodeInfo.new_for_xml(INTERFACES);
         for (const name of [REGISTRY, SHORTCUTS]) {
@@ -63,7 +71,7 @@ export class FakePortal {
 
     connect = (): Gio.DBusConnection =>
         Gio.DBusConnection.new_for_address_sync(
-            this.bus.get_bus_address()!,
+            this.address,
             Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
             null,
             null,
@@ -106,7 +114,8 @@ export class FakePortal {
             Gio.bus_unown_name(this.backend);
         }
         this.connection.close_sync(null);
-        this.bus.stop();
+        this.bus.force_exit();
+        this.bus.wait(null);
     }
 
     press(id = this.known, session = this.session): void {

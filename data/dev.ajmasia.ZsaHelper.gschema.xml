@@ -1,6 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="dev.ajmasia.ZsaHelper" path="/dev/ajmasia/ZsaHelper/">
+    <key name="show-on-hold" type="b">
+      <default>true</default>
+      <summary>Show while a layer is held</summary>
+      <description>Show the overlay on its own while a layer other than the base one is active. Without it, only the shortcut shows it.</description>
+    </key>
+    <key name="show-delay" type="i">
+      <range min="0" max="1000"/>
+      <default>150</default>
+      <summary>Delay to show</summary>
+      <description>Milliseconds that a layer is held before the overlay shows.</description>
+    </key>
+    <key name="hide-delay" type="i">
+      <range min="0" max="1000"/>
+      <default>300</default>
+      <summary>Delay to hide</summary>
+      <description>Milliseconds that the overlay stays after returning to the base layer.</description>
+    </key>
+    <key name="quiet-layers" type="a{sau}">
+      <default>{}</default>
+      <summary>Quiet layers</summary>
+      <description>For each Oryx layout, the layers that never show the overlay on their own. The shortcut still shows them.</description>
+    </key>
+    <key name="opacity" type="d">
+      <range min="0.3" max="1.0"/>
+      <default>0.92</default>
+      <summary>Opacity</summary>
+      <description>Opacity of the overlay.</description>
+    </key>
+    <key name="scale" type="d">
+      <range min="0.5" max="2.0"/>
+      <default>1.0</default>
+      <summary>Size</summary>
+      <description>Size of the overlay. It gets smaller if it does not fit in the screen.</description>
+    </key>
+    <key name="keys-only" type="b">
+      <default>false</default>
+      <summary>Show keys only</summary>
+      <description>Hide the panel, and show just the keys and the name of the layer.</description>
+    </key>
     <key name="light-pressed-keys" type="b">
       <default>true</default>
       <summary>Light up pressed keys</summary>

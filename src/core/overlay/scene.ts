@@ -19,6 +19,20 @@ export type LockState = Readonly<Record<LockKind, boolean>>;
 
 export const NO_LOCKS: LockState = { caps: false, num: false };
 
+/** How the user wants the overlay to look. */
+export interface Look {
+    opacity: number;
+    /** 1 is the size of the design. */
+    scale: number;
+    /** Without the panel behind the keys. */
+    keysOnly: boolean;
+}
+
+export const DEFAULT_LOOK: Look = { opacity: 0.92, scale: 1, keysOnly: false };
+
+/** Each line that the overlay process reads. */
+export type OverlayMessage = OverlayState & { look: Look };
+
 /** What the overlay process is told. The scene stays while it hides, so it fades out as it was. */
 export interface OverlayState {
     visible: boolean;

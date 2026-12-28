@@ -22,8 +22,8 @@ run() {
     mkdir -m 700 "$box/run"
     # What an earlier run left would be counted again.
     rm -f "$out"/*.{txt,log,err,png}
-    if [[ $1 == shortcut* ]]; then
-        # The desktop only takes shortcuts of apps with a desktop file.
+    if [[ $1 == shortcut* || $1 == preferences ]]; then
+        # The desktop only takes shortcuts of apps with a desktop file, and opening at login needs one.
         mkdir -p "$box/data/applications"
         printf '[Desktop Entry]\nType=Application\nName=ZSA Helper\nExec=true\n' >"$box/data/applications/dev.ajmasia.ZsaHelper.desktop"
     fi
@@ -50,6 +50,7 @@ run() {
 checks=(
     "window window 1,1"
     "no-xwayland no-xwayland 1,1 --no-x11"
+    "preferences preferences 1,1"
     "shortcut shortcut 1,1"
     "shortcut-refused shortcut-refused 1,1"
     "overlay-1 overlay 1,1"
