@@ -76,6 +76,11 @@ export class OverlayModel {
         return this.activeLayer()?.base ?? null;
     }
 
+    /** The same, but null until the keyboard has rested on a layer. */
+    get detectedBase(): number | null {
+        return this.layout && this.baseLayer.base;
+    }
+
     setStatus(keyboard: KeyboardStatus, layout: LayoutStatus): void {
         const connected = keyboard.device === 'connected';
         const current = connected && (layout.state === 'loaded' || layout.state === 'loading') ? layout.layout : null;

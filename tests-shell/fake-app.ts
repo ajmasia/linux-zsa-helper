@@ -1,6 +1,6 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
 // none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
-// holds the key of a layer and `release` lets it go. `suspend` loses the release of a letter.
+// holds the key of a layer and `release` lets it go; `rest` turns that layer on to stay. `suspend` loses the release of a letter.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -30,6 +30,11 @@ function follow(): boolean {
             // The firmware sends the column first, and tells the key before the layer.
             environment.last.push(report(held ? 0x06 : 0x07, 0, 5, 0xfe));
             environment.last.push(report(0x05, held ? 1 : 0, 0xfe));
+        }
+    } else if (wanted === 'rest') {
+        if (wanted !== state) {
+            state = wanted;
+            environment.last.push(report(0x05, 1, 0xfe));
         }
     } else if (wanted === 'suspend') {
         if (wanted !== state) {
@@ -78,6 +83,9 @@ function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Gtk.Button && widget.label === 'Quit') {
         return [`Quit: ${widget.visible ? 'shown' : 'not shown'}`];
     }
+    if (widget instanceof Gtk.Button && widget.label === 'Reset') {
+        return [`Reset: ${widget.sensitive ? 'on' : 'off'}`];
+    }
     if (widget instanceof Adw.ViewSwitcher) {
         const pages = widget.stack!.pages;
         return [`Tabs: ${Array.from({ length: pages.get_n_items() }, (_, i) => (pages.get_item(i) as Adw.ViewStackPage).title).join(', ')}`];
@@ -109,6 +117,17 @@ function turnSwitch(widget: Gtk.Widget, title: string): void {
     }
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         turnSwitch(child, title);
+    }
+}
+
+/** Presses the button whose label is in the file, if it can be pressed. */
+const pressFile = `${file}-press`;
+function press(widget: Gtk.Widget, label: string): void {
+    if (widget instanceof Gtk.Button && widget.label === label && widget.sensitive) {
+        widget.emit('clicked');
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        press(child, label);
     }
 }
 
@@ -153,11 +172,13 @@ let said = '';
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
     const page = take(pageFile);
     const title = take(switchFile);
+    const pressed = take(pressFile);
     const chosen = take(chooseFile)?.split('\n');
     const slid = take(slideFile)?.split('\n');
     application.get_windows().forEach(window => {
         if (page) showPage(window, page);
         if (title) turnSwitch(window, title);
+        if (pressed) press(window, pressed);
         if (chosen) choose(window, chosen[0]!, chosen[1]!);
         if (slid) slide(window, slid[0]!, Number(slid[1]));
     });

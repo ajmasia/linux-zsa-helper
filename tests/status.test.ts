@@ -71,6 +71,13 @@ describe('describeStatus with a layout', () => {
         expect(row('Active layer', loaded)?.level).toBe('pending');
     });
 
+    it('names the base layer after the active one, once it is known', () => {
+        const titles = describeStatus(connected, loaded, 1).map(({ title }) => title);
+        expect(titles.indexOf('Base layer')).toBe(titles.indexOf('Active layer') + 1);
+        expect(describeStatus(connected, loaded, 1).find(({ title }) => title === 'Base layer')).toMatchObject({ value: 'Nav', level: 'ok' });
+        expect(row('Base layer', loaded)).toBeUndefined();
+    });
+
     it('says when the layout is out of date', () => {
         const status = row('Layout', { ...loaded, source: 'stale-cache' }, { ...connected, firmware: 'aOa9o/newRev2' });
         expect(status).toMatchObject({ value: expect.stringMatching(/out of date.*newRev2/), level: 'warning' });

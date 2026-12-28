@@ -6,7 +6,7 @@ set -euo pipefail
 
 out="$(realpath -m "${1:-build}")"
 cd "$(dirname "$0")/../.."
-version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)"
+version="$(packaging/version.sh)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"

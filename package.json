@@ -1,6 +1,6 @@
 {
   "name": "zsa-helper",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Floating overlay with the active layer of a ZSA Voyager keyboard, for Linux",
   "type": "module",
   "private": true,
@@ -8,7 +8,7 @@
   "packageManager": "pnpm@10.30.3",
   "scripts": {
     "build": "tsc && pnpm data dist",
-    "data": "bash -c 'mkdir -p \"$1/schemas\" \"$1/icons\" && glib-compile-schemas --strict --targetdir=\"$1/schemas\" data && cp data/icons/*-symbolic.svg \"$1/icons\"' data",
+    "data": "bash -c 'mkdir -p \"$1/schemas\" \"$1/icons\" && glib-compile-schemas --strict --targetdir=\"$1/schemas\" data && cp data/icons/*-symbolic.svg \"$1/icons\" && packaging/version.sh > \"$1/version\"' data",
     "start": "pnpm build && gjs -m dist/main.js",
     "deb": "packaging/debian/build.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.gjs-tests.json --noEmit",

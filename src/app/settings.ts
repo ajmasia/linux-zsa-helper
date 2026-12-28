@@ -40,6 +40,16 @@ export function placeOf(settings: Gio.Settings, connected: readonly ConnectedScr
     return { position: settings.get_string('position') as Position, connector: connectorFor(chosenScreen(settings), connected) };
 }
 
+const PLACE_KEYS = ['position', 'screen'];
+
+export function hasDefaultPlace(settings: Gio.Settings): boolean {
+    return PLACE_KEYS.every(key => settings.get_value(key).equal(settings.get_default_value(key)!));
+}
+
+export function resetPlace(settings: Gio.Settings): void {
+    PLACE_KEYS.forEach(key => settings.reset(key));
+}
+
 /** What the top bar shows, in the order of its list. */
 export const TOP_BAR_STYLES = ['icon', 'layer', 'icon-and-layer', 'hidden'] as const;
 export type TopBarStyle = (typeof TOP_BAR_STYLES)[number];
