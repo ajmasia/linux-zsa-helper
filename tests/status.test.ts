@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
+import { describeOverlay, describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
 import { realLayout } from './helpers.js';
 
 const connected: KeyboardStatus = {
@@ -97,6 +97,14 @@ describe('describeStatus with a layout', () => {
         const navigators = [{ side: 'right', kind: 'trackpad', automouseLayer: 1 }, { side: 'left', kind: 'unknown' }] as const;
         expect(row('Navigator', { ...loaded, layout: { ...layout, navigators: [...navigators] } })?.value).toBe('Trackpad (right), auto-mouse: Nav; Navigator (left)');
         expect(row('Navigator', loaded)?.value).toBe('None');
+    });
+});
+
+describe('describeOverlay', () => {
+    it('says why the overlay cannot be shown', () => {
+        expect(describeOverlay('ready').level).toBe('ok');
+        expect(describeOverlay('no-display')).toMatchObject({ value: expect.stringContaining('XWayland'), level: 'error' });
+        expect(describeOverlay('failed').level).toBe('error');
     });
 });
 

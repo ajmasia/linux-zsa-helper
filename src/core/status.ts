@@ -39,6 +39,9 @@ export type LayoutStatus =
     | { state: 'loaded'; layout: Layout; source: LayoutSource; refreshError: string | null; notSaved: string | null }
     | { state: 'failed'; reasons: string[] };
 
+/** How the overlay is. `no-display`: there is no X11 display to show it on. */
+export type OverlayStatus = 'starting' | 'ready' | 'no-display' | 'failed';
+
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'pending';
 
 export interface StatusRow {
@@ -92,6 +95,20 @@ export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { 
         rows.push({ title: 'Last problem', value: status.lastError, level: 'warning' });
     }
     return rows;
+}
+
+export function describeOverlay(status: OverlayStatus): StatusRow {
+    const title = 'Overlay';
+    switch (status) {
+        case 'ready':
+            return { title, value: 'Shows while a layer is held', level: 'ok' };
+        case 'starting':
+            return { title, value: 'Starting', level: 'pending' };
+        case 'no-display':
+            return { title, value: 'It cannot be shown: it needs XWayland, which is not available', level: 'error' };
+        case 'failed':
+            return { title, value: 'It stopped working. Quit ZSA Helper and open it again', level: 'error' };
+    }
 }
 
 function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatus): StatusRow[] {

@@ -1,6 +1,9 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
-// none, voyager, flashed (a new revision, without a network), moonlander or denied.
+// none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
+// holds the key of a layer and `release` lets it go.
+import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
 import System from 'system';
 import { createApplication } from '../src/app/application.js';
 import { LayoutService } from '../src/layout/layout-service.js';
@@ -15,7 +18,15 @@ let answered = 0;
 
 function follow(): boolean {
     const wanted = new TextDecoder().decode(GLib.file_get_contents(file)[1]).trim();
-    if (wanted !== state) {
+    if (wanted === 'hold' || wanted === 'release') {
+        if (wanted !== state) {
+            state = wanted;
+            const held = wanted === 'hold';
+            // The firmware sends the column first, and tells the key before the layer.
+            environment.last.push(report(held ? 0x06 : 0x07, 0, 5, 0xfe));
+            environment.last.push(report(0x05, held ? 1 : 0, 0xfe));
+        }
+    } else if (wanted !== state) {
         state = wanted;
         environment.device =
             state === 'none' ? null : state === 'moonlander' ? { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: true } : VOYAGER;
@@ -30,7 +41,7 @@ function follow(): boolean {
         answered = environment.connections.length;
         environment.last.push(report(0xfe, 0x05, 0xfe));
         environment.last.push(report(0x00, ...[...(state === 'flashed' ? 'aOa9o/newRev2' : 'aOa9o/nlzDl9')].map(c => c.charCodeAt(0)), 0xfe));
-        environment.last.push(report(0x05, 0x01, 0xfe));
+        environment.last.push(report(0x05, 0x00, 0xfe));
     }
     return GLib.SOURCE_CONTINUE;
 }
@@ -40,5 +51,24 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, follow);
 const application = createApplication({
     keyboard: { environment, timings: { retryDelaysMs: [100], hotplugSettleMs: 20 } },
     layouts: new LayoutService({ api, cache: new MemoryStore(), keymapp: async () => null }),
+});
+
+/** The rows of the window, as the user reads them. */
+function rows(widget: Gtk.Widget): string[] {
+    const found = widget instanceof Adw.ActionRow ? [`${widget.title}: ${widget.subtitle}`] : [];
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        found.push(...rows(child));
+    }
+    return found;
+}
+
+let said = '';
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+    const now = application.get_windows().flatMap(rows).join('\n');
+    if (now !== said) {
+        said = now;
+        print(now);
+    }
+    return GLib.SOURCE_CONTINUE;
 });
 System.exit(await application.runAsync([System.programInvocationName, ...ARGV]));

@@ -1,9 +1,10 @@
 import { Emitter } from '../core/emitter.js';
+import type { KeyEvent } from '../core/overlay/model.js';
 import { INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../core/status.js';
 import { VoyagerDevice, type DeviceState, type VoyagerDeviceOptions } from './voyager-device.js';
 
 /** Follows the keyboard and keeps its status up to date, for the window to show. */
-export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
+export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent }> {
     private readonly device: VoyagerDevice;
     private current = INITIAL_STATUS;
 
@@ -14,6 +15,8 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
         this.device.on('protocol', protocol => this.update({ protocol }));
         this.device.on('firmware', ({ raw, layoutId }) => this.update({ firmware: raw, oryxFirmware: layoutId !== null }));
         this.device.on('layer', layer => this.update({ layer }));
+        this.device.on('keydown', place => this.onPress({ ...place, down: true }));
+        this.device.on('keyup', place => this.onPress({ ...place, down: false }));
         this.device.on('warning', lastError => {
             console.warn(`[zsa-helper] ${lastError}`);
             this.update({ lastError });
@@ -30,6 +33,12 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
 
     stop(): void {
         this.device.stop();
+    }
+
+    private onPress(event: KeyEvent): void {
+        if (this.current.device === 'connected') {
+            this.emit('press', event);
+        }
     }
 
     private onState(state: DeviceState): void {

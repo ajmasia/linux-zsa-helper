@@ -25,10 +25,12 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 ## Development
 
 - `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test`. `pnpm start` opens the app in the session.
-- `pnpm test:shell [folder]` checks the app in a headless GNOME Shell with a fake keyboard, isolated from
-  the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
+- `pnpm test:shell [folder]` checks the app and its overlay in headless GNOME Shells with a fake keyboard,
+  isolated from the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
 - `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
   is tested with GJS (`tests-gjs/`).
+- The overlay is a process of its own (`src/overlay/`), as it needs X11 and the window does not. The app
+  decides what it shows and when (`src/core/overlay/`), and it only draws it.
 - Layouts come from the public API of Oryx, without an account, and are saved in
   `~/.local/share/zsa-helper/layouts`. Tests never use the network.
 - Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or
