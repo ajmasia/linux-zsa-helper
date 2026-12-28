@@ -315,7 +315,9 @@ function shortcutTools() {
         }
         await wait(200);
     };
-    const dialog = () => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'Add Keyboard Shortcuts');
+    /** Once it has its place: before that, a click on it would go to the corner of the screen. */
+    const dialog = () => global.get_window_actors().filter(actor => actor.mapped).map(actor => actor.meta_window)
+        .find(w => w.title === 'Add Keyboard Shortcuts' && w.get_frame_rect().x > 0);
     return { click, press, dialog };
 }
 
@@ -418,6 +420,10 @@ async function checkPreferences() {
     check('opening it shows the window', await until(() => windows().length === 1, 8000));
     check('it has the tabs of macOS, in its order', await until(() => written('app', 'Tabs: General, Layers, Appearance, Status') > 0));
     check('it tells the base layer', await until(() => written('app', 'Base layer: Main') > 0));
+    GLib.file_set_contents(KEYBOARD, 'rest');
+    check('and the new one when it changes', await until(() => written('app', 'Base layer: Nav') > 0));
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await wait(1000);
     const [, version] = GLib.file_get_contents(`${GLib.path_get_dirname(GLib.getenv('PROBE_APP'))}/../src/version`);
     const number = new TextDecoder().decode(version).trim();
     check(`it tells its version, ${number}`, number !== '' && await until(() => written('app', `Version: ${number}`) > 0));
