@@ -58,9 +58,20 @@ function follow(): boolean {
     }
     if (environment.connections.length > answered) {
         answered = environment.connections.length;
-        environment.last.push(report(0xfe, 0x05, 0xfe));
-        environment.last.push(report(0x00, ...[...(state === 'flashed' ? 'aOa9o/newRev2' : 'aOa9o/nlzDl9')].map(c => c.charCodeAt(0)), 0xfe));
-        environment.last.push(report(0x05, 0x00, 0xfe));
+        const connection = environment.last;
+        const revision = state === 'flashed' ? 'aOa9o/newRev2' : 'aOa9o/nlzDl9';
+        const answer = () => {
+            connection.push(report(0xfe, 0x05, 0xfe));
+            connection.push(report(0x00, ...[...revision].map(c => c.charCodeAt(0)), 0xfe));
+            connection.push(report(0x05, 0x00, 0xfe));
+        };
+        // A real one takes its time.
+        const delay = Number(GLib.getenv('ZSA_FAKE_ANSWER_MS') ?? 0);
+        if (delay) {
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => (answer(), GLib.SOURCE_REMOVE));
+        } else {
+            answer();
+        }
     }
     return GLib.SOURCE_CONTINUE;
 }

@@ -130,6 +130,32 @@ describe('TrayIcon', () => {
             expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
         }));
 
+    it('tells a change again a moment later, as the desktop may have lost it', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ connected: false }));
+            const told = () => desktop.signals.filter(([name]) => name === 'NewIcon').length;
+            desktop.signals.length = 0;
+            tray.show(view());
+            tray.show(view());
+            await waitFor(() => told() === 1, 'the change');
+            await waitFor(() => told() === 2, 'the same again');
+            // A desktop that is busy, as at login, may lose both.
+            await waitFor(() => told() === 3, 'the same once more', 4000);
+        }));
+
+    it('tells nothing of an icon that went away in the one that comes after it', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ connected: false }));
+            const told = () => desktop.signals.filter(([name]) => name === 'NewIcon').length;
+            tray.show(view());
+            await waitFor(() => told() === 1, 'the change');
+            tray.hide();
+            desktop.signals.length = 0;
+            await shown(desktop, tray);
+            await new Promise(resolve => setTimeout(resolve, 700));
+            expect(told()).toBe(0);
+        }));
+
     it('shows the icon next to the layer, only when there is one to name', () =>
         withDesktop(async (desktop, tray) => {
             const width = async () => sizeOf((await desktop.read()).IconName as string)[0];

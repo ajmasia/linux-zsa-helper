@@ -1045,6 +1045,56 @@ async function checkFirstStart() {
     settings.force_exit();
 }
 
+/** The extension loses a change of the icon that comes while it reads the one before: the keyboard, and then its layer. */
+async function checkTrayStart() {
+    const icons = () => Object.values(Main.panel.statusArea).filter(area => area?._indicator?.id === APP_ID && area.visible);
+    Main.extensionManager.enableExtension('appindicatorsupport@rgcjonas.gmail.com');
+    await wait(1000);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const width = () => icons()[0]?._icon.width ?? 0;
+    const right = style => (style === 'icon' ? icons()[0]?._indicator.icon.name === `${APP_ID}-symbolic` : width() > 24);
+    let missing = 0;
+    let stall = false;
+    const start = async (style, delay, limit, stalls = false) => {
+        set('top-bar', style);
+        GLib.file_set_contents(KEYBOARD, 'none');
+        GLib.setenv('ZSA_FAKE_ANSWER_MS', String(delay), true);
+        const app = launch('--background');
+        if (!await until(() => width() > 0, 5000)) {
+            missing++;
+        }
+        await wait(500);
+        stall = stalls;
+        GLib.file_set_contents(KEYBOARD, 'voyager');
+        const shown = await until(() => right(style), limit);
+        quit();
+        await until(() => !app.running && icons().length === 0);
+        return shown;
+    };
+    for (const style of ['icon', 'icon-and-layer', 'layer']) {
+        const stuck = [];
+        for (const delay of [20, 30, 40, 50, 80, 150]) {
+            if (!await start(style, delay, 1300)) {
+                stuck.push(delay);
+            }
+        }
+        check(`${style}: it shows whenever the keyboard tells its layer (stuck with ${stuck.join(', ') || 'none'} ms)`, stuck.length === 0);
+    }
+    check('the icon was there in each start', missing === 0);
+    // A busy desktop, as at login, gets the change and the first repetition together, and loses both.
+    const notices = Gio.DBus.session.signal_subscribe(null, 'org.kde.StatusNotifierItem', 'NewIcon', null, null, Gio.DBusSignalFlags.NONE, () => {
+        if (stall) {
+            stall = false;
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 45, () => {
+                GLib.usleep(700 * 1000);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    });
+    check('and also when the desktop stops for a moment', await start('layer', 30, 5000, true) && !stall);
+    Gio.DBus.session.signal_unsubscribe(notices);
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -1063,7 +1113,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;
