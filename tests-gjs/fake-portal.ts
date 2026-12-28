@@ -20,6 +20,15 @@ const INTERFACES = `<node>
   </interface>
 </node>`;
 
+/** Without the folders of services: the usual configuration would start the ones of the computer, such as the real portal. */
+const BUS_CONFIG = (dir: string) => `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir=${dir}</listen>
+  <policy context="default"><allow send_destination="*"/><allow eavesdrop="true"/><allow own="*"/></policy>
+</busconfig>`;
+
 type Bound = [id: string, details: Record<string, GLib.Variant>][];
 
 /** A bus of its own with a portal that answers like the one of GNOME 48. Nothing gets to the bus of the session. */
@@ -46,7 +55,9 @@ export class FakePortal {
 
     constructor() {
         // Not `Gio.TestDBus`, which crashes GJS when it ends.
-        this.bus = Gio.Subprocess.new(['dbus-daemon', '--session', '--nofork', '--print-address'], Gio.SubprocessFlags.STDOUT_PIPE);
+        const dir = GLib.dir_make_tmp('zsa-helper-bus-XXXXXX');
+        GLib.file_set_contents(`${dir}/bus.conf`, BUS_CONFIG(dir));
+        this.bus = Gio.Subprocess.new(['dbus-daemon', `--config-file=${dir}/bus.conf`, '--nofork', '--print-address'], Gio.SubprocessFlags.STDOUT_PIPE);
         const [line] = new Gio.DataInputStream({ baseStream: this.bus.get_stdout_pipe()! }).read_line(null);
         this.address = new TextDecoder().decode(line!);
         this.connection = this.connect();

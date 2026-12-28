@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import { GlobalShortcut } from '../src/app/global-shortcut.js';
 import { FakePortal } from './fake-portal.js';
 import { describe, expect, it, sleep, waitFor } from './harness.js';
@@ -14,6 +15,17 @@ function setup(change: Partial<FakePortal> = {}) {
     };
     return { portal, shortcut, until, down, activated: () => activated };
 }
+
+describe('FakePortal', () => {
+    it('cannot start the services of the computer', () => {
+        const portal = new FakePortal();
+        const bus = portal.connect();
+        const names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListActivatableNames', null, null, Gio.DBusCallFlags.NONE, -1, null);
+        expect(names.recursiveUnpack()).toEqual([['org.freedesktop.DBus']]);
+        bus.close_sync(null);
+        portal.down();
+    });
+});
 
 describe('GlobalShortcut', () => {
     it('asks for the shortcut as the app it is, and tells when it is pressed', async () => {
