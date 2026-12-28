@@ -47,7 +47,7 @@ export class StatusWindow {
         const overlay = new Adw.PreferencesGroup({ title: 'Overlay' });
         this.shortcut.add_suffix(this.shortcutButton);
         overlay.add(this.shortcut);
-        const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent, but while the overlay is visible other X11 apps could see which keys are lit' });
+        const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, that is all you type, passwords too' });
         settings.bind('light-pressed-keys', lightKeys, 'active', Gio.SettingsBindFlags.DEFAULT);
         overlay.add(lightKeys);
         page.add(overlay);
