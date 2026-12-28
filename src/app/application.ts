@@ -1,11 +1,13 @@
 import Adw from 'gi://Adw?version=1';
-import Gio from 'gi://Gio';
+import type GLib from 'gi://GLib';
 import { OverlayModel } from '../core/overlay/model.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
 import { LockLights } from '../device/lock-lights.js';
 import { LayoutMonitor } from '../layout/layout-monitor.js';
 import type { LayoutService } from '../layout/layout-service.js';
+import { errorMessage } from '../lib/errors.js';
+import Gio from '../lib/gio.js';
 import { glibScheduler } from '../lib/scheduler.js';
 import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
@@ -13,7 +15,6 @@ import { openSettings } from './settings.js';
 import { StatusWindow } from './status-window.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
-const SCREEN_SAVER = 'org.gnome.ScreenSaver';
 
 /** What the app talks to; replaced by fakes in tests. */
 export interface ApplicationOptions {
@@ -91,8 +92,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             }
             showStatus();
         });
-        Gio.DBus.session.signal_subscribe(SCREEN_SAVER, SCREEN_SAVER, 'ActiveChanged', '/org/gnome/ScreenSaver', null, Gio.DBusSignalFlags.NONE,
-            (_bus, _sender, _path, _interface, _signal, details) => model.setScreenLocked((details.recursiveUnpack() as [boolean])[0]));
+        followScreenLock(locked => model.setScreenLocked(locked));
         overlay.start();
         keyboard.start();
         shortcut.start(!settings.get_boolean('shortcut-refused'), settings.get_int('shortcut-number'));
@@ -113,4 +113,17 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         overlay.stop();
     });
     return application;
+}
+
+const SCREEN_SAVER = 'org.gnome.ScreenSaver';
+const SCREEN_SAVER_PATH = '/org/gnome/ScreenSaver';
+
+function followScreenLock(onChange: (locked: boolean) => void): void {
+    const tell = (details: GLib.Variant) => onChange((details.recursiveUnpack() as [boolean])[0]);
+    Gio.DBus.session.signal_subscribe(SCREEN_SAVER, SCREEN_SAVER, 'ActiveChanged', SCREEN_SAVER_PATH, null, Gio.DBusSignalFlags.NONE,
+        (_bus, _sender, _path, _interface, _signal, details) => tell(details));
+    // This also starts the service that sends the signal.
+    Gio.DBus.session.call(SCREEN_SAVER, SCREEN_SAVER_PATH, SCREEN_SAVER, 'GetActive', null, null, Gio.DBusCallFlags.NONE, -1, null)
+        .then(tell)
+        .catch(e => console.warn(`[zsa-helper] cannot know when the screen is locked: ${errorMessage(e)}`));
 }
