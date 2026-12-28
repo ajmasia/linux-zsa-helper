@@ -3,6 +3,7 @@ import { Emitter } from '../core/emitter.js';
 import type { ShortcutStatus } from '../core/status.js';
 import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
+import { connectToSession } from '../lib/session-bus.js';
 
 const PORTAL = 'org.freedesktop.portal.Desktop';
 /** The process behind the portal in GNOME, which holds the keys. */
@@ -281,13 +282,4 @@ async function restartPortal(bus: Gio.DBusConnection, session: string | null): P
     } catch (e) {
         console.warn(`[zsa-helper] the portal did not start again: ${errorMessage(e)}`);
     }
-}
-
-function connectToSession(): Gio.DBusConnection {
-    return Gio.DBusConnection.new_for_address_sync(
-        Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, null),
-        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
-        null,
-        null,
-    );
 }
