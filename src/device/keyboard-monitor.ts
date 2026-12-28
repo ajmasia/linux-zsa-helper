@@ -1,0 +1,58 @@
+import { Emitter } from '../core/emitter.js';
+import { INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../core/status.js';
+import { VoyagerDevice, type DeviceState, type VoyagerDeviceOptions } from './voyager-device.js';
+
+/** Follows the keyboard and keeps its status up to date, for the window to show. */
+export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
+    private readonly device: VoyagerDevice;
+    private current = INITIAL_STATUS;
+
+    constructor(options: VoyagerDeviceOptions = {}) {
+        super(options.onListenerError);
+        this.device = new VoyagerDevice(options);
+        this.device.on('state', state => this.onState(state));
+        this.device.on('protocol', protocol => this.update({ protocol }));
+        this.device.on('firmware', ({ raw, layoutId }) => this.update({ firmware: raw, oryxFirmware: layoutId !== null }));
+        this.device.on('warning', lastError => {
+            console.warn(`[zsa-helper] ${lastError}`);
+            this.update({ lastError });
+        });
+    }
+
+    get status(): KeyboardStatus {
+        return this.current;
+    }
+
+    start(): void {
+        this.device.start();
+    }
+
+    stop(): void {
+        this.device.stop();
+    }
+
+    private onState(state: DeviceState): void {
+        // A connection that works leaves earlier problems behind.
+        const lastError = state.status === 'connected' ? null : this.current.lastError;
+        this.current = { ...INITIAL_STATUS, lastError };
+        if (state.status === 'connected' || state.status === 'error') {
+            const allowed = state.status === 'connected' ? 'connected' : 'permission-denied';
+            this.update({
+                device: isVoyager(state.productId) ? allowed : 'unsupported',
+                deviceName: state.name,
+                devicePath: state.path,
+            });
+        } else {
+            this.update({ device: state.status });
+        }
+    }
+
+    private update(change: Partial<KeyboardStatus>): void {
+        // Another ZSA keyboard answers too, but nothing of it is used.
+        if (this.current.device === 'unsupported') {
+            return;
+        }
+        this.current = { ...this.current, ...change };
+        this.emit('status', this.current);
+    }
+}
