@@ -111,37 +111,39 @@ function drawKey(cr: Cairo.Context, label: KeyLabel, x: number, y: number, makeT
         cr.arc(x + KEY_SIZE / 2, y + KEY_SIZE - KEY_INSET - SWATCH_SIZE / 2 - 1, SWATCH_SIZE / 2, 0, 2 * Math.PI);
         fill(cr, swatch);
     } else if (label.sub) {
-        const sub = makeText(label.sub);
-        const [width, height] = fit(sub, SUB_FONT, false, room, room / 2);
+        const sub = makeText(breakable(label.sub));
+        const height = fit(sub, SUB_FONT, false, room, room / 2);
         subHeight = height;
-        show(cr, sub, x + (KEY_SIZE - width) / 2, y + KEY_SIZE - KEY_INSET - height + 1, inherited ? INHERITED_SUB_TEXT : SUB_TEXT);
+        show(cr, sub, x + KEY_INSET, y + KEY_SIZE - KEY_INSET - height + 1, inherited ? INHERITED_SUB_TEXT : SUB_TEXT);
     }
 
-    // Long shortcuts, such as `Ctrl+Super Q`, may break after each `+`.
-    const main = makeText(label.main.replace(/\+(?=\S)/g, '+\u200b'));
+    const main = makeText(breakable(label.main));
     const length = [...label.main].length;
-    const [, height] = fit(main, length <= 2 ? 17 : length <= 5 ? 12 : 10, true, room, room - subHeight);
+    const height = fit(main, length <= 2 ? 17 : length <= 5 ? 12 : 10, true, room, room - subHeight);
     show(cr, main, x + KEY_INSET, y + KEY_INSET + (room - subHeight - height) / 2, inherited ? INHERITED_TEXT : TEXT[kind]);
 }
 
-/** Wraps a text in the room there is, making it smaller until it fits. Returns its size. */
-function fit(text: Pango.Layout, size: number, bold: boolean, width: number, height: number): [number, number] {
+/** Long shortcuts, such as `Ctrl+Super Q`, may break after each `+`. */
+function breakable(text: string): string {
+    return text.replace(/\+(?=\S)/g, '+\u200b');
+}
+
+/** Wraps and centres a text in the room there is, making it smaller until it fits, or else cutting it. Returns its height. */
+function fit(text: Pango.Layout, size: number, bold: boolean, width: number, height: number): number {
     text.set_alignment(Pango.Alignment.CENTER);
     text.set_wrap(Pango.WrapMode.WORD);
     for (let font = size; ; font--) {
         setFont(text, font, bold);
         text.set_width(width * Pango.SCALE);
         const [w, h] = text.get_pixel_size();
-        if ((w <= width && h <= height) || font <= SMALLEST_FONT) {
-            if (w > width) {
-                text.set_wrap(Pango.WrapMode.CHAR);
-            }
-            const [finalWidth, finalHeight] = text.get_pixel_size();
-            // One line, which the caller centres by its own size.
-            if (!bold) {
-                text.set_width(-1);
-            }
-            return [finalWidth, finalHeight];
+        if (w <= width && h <= height) {
+            return h;
+        }
+        if (font <= SMALLEST_FONT) {
+            text.set_wrap(Pango.WrapMode.WORD_CHAR);
+            text.set_height(height * Pango.SCALE);
+            text.set_ellipsize(Pango.EllipsizeMode.END);
+            return text.get_pixel_size()[1];
         }
     }
 }
