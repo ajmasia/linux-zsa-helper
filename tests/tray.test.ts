@@ -143,6 +143,8 @@ describe('trayMenu', () => {
         const of = (device: KeyboardStatus['device']) => connectionOf({ ...INITIAL_STATUS, device });
         expect([of('connected'), of('searching'), of('stopped')]).toEqual(['connected', 'missing', 'missing']);
         expect([of('permission-denied'), of('no-oryx'), of('unsupported')]).toEqual(['problem', 'problem', 'problem']);
+        expect(connectionOf({ ...connected, firmware: null, oryxFirmware: false })).toBe('connected');
+        expect(connectionOf({ ...connected, firmware: 'default', oryxFirmware: false })).toBe('problem');
         expect(trayMenu({ ...state, connection: 'problem' }).flatMap(({ id, dot }) => (dot ? [[id, dot]] : []))).toEqual([['line-0', 'problem']]);
     });
 

@@ -759,16 +759,20 @@ async function checkTray() {
     check('it has what the panel of macOS has', items().filter(({ visible }) => visible).map(textOf).join('|') ===
         'ZSA Technology Labs Voyager connected|Personal Settings, revision nlzDl9|Active layer: Main||Pin overlay|Show while a layer is active||Preferences…|Refresh Layout||Quit ZSA Helper');
     await screenshot('menu');
-    const dot = () => items()[0]._icon.gicon;
-    const green = dot();
-    check('the line of the keyboard has its dot, and no other line does', green && items().slice(1).every(one => !one._icon?.gicon));
+    /** The colour in the middle of the dot. */
+    const dot = () => {
+        const pixbuf = items()[0]._icon.gicon;
+        const at = (pixbuf.height / 2) * pixbuf.rowstride + (pixbuf.width / 2) * pixbuf.n_channels;
+        const [red, green] = pixbuf.get_pixels().slice(at, at + 2);
+        return green > 150 ? 'green' : green > 80 ? 'orange' : red > 150 ? 'red' : 'none';
+    };
+    check('the line of the keyboard has a green dot, and no other line has one', dot() === 'green' && items().slice(1).every(one => !one._icon?.gicon));
     GLib.file_set_contents(KEYBOARD, 'denied');
-    check('it changes while the keyboard cannot be read, with the menu open', await until(() => dot() !== green && textOf(items()[0]).startsWith('No permission')));
-    const orange = dot();
+    check('it is orange while the keyboard cannot be read, with the menu open', await until(() => dot() === 'orange' && textOf(items()[0]).startsWith('No permission')));
     await wait(500);
     await screenshot('menu-problem');
     GLib.file_set_contents(KEYBOARD, 'none');
-    check('and when it is not connected', await until(() => dot() !== orange && textOf(items()[0]).startsWith('Looking')));
+    check('and red when it is not connected', await until(() => dot() === 'red' && textOf(items()[0]).startsWith('Looking')));
     await wait(500);
     await screenshot('menu-missing');
     GLib.file_set_contents(KEYBOARD, 'voyager');
