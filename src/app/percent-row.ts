@@ -2,8 +2,13 @@ import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 
+/** How the overlay looks, which the preferences and the window of the top bar change. */
+export function lookRows(settings: Gio.Settings): Adw.ActionRow[] {
+    return [percentRow(settings, 'opacity', 'Opacity', 0.3, 1), percentRow(settings, 'scale', 'Size', 0.5, 2)];
+}
+
 /** A row with a slider for a setting that is a part of one, and its percentage. */
-export function percentRow(settings: Gio.Settings, name: string, title: string, min: number, max: number): Adw.ActionRow {
+function percentRow(settings: Gio.Settings, name: string, title: string, min: number, max: number): Adw.ActionRow {
     const row = new Adw.ActionRow({ title });
     // Without decimals in the percentage, whatever the size of the slider is.
     const scale = new Gtk.Scale({

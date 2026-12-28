@@ -1,7 +1,7 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
 import { waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
-import { Timer, type Scheduler } from '../scheduler.js';
+import type { Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
 import { NO_LOCKS, sceneFor, type LockState, type OverlayState, type Scene } from './scene.js';
@@ -30,9 +30,6 @@ export interface Rules {
 
 export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {} };
 
-/** How long the overlay shows to see a change of its look. */
-const PREVIEW_MS = 1500;
-
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
     private readonly baseLayer: BaseLayerTracker;
@@ -44,8 +41,7 @@ export class OverlayModel {
     private visible = false;
     /** Pinned by the user: it shows every layer, the base one included. */
     private pinnedByUser = false;
-    private readonly previewTimer: Timer;
-    private previewHeld = false;
+    private previewed = false;
     private rules = DEFAULT_RULES;
     private screenLocked = false;
     private lightKeys = true;
@@ -59,7 +55,6 @@ export class OverlayModel {
         /** The keyboard has come to rest on another layer. */
         onBase: () => void = () => {},
     ) {
-        this.previewTimer = new Timer(scheduler);
         this.baseLayer = new BaseLayerTracker(scheduler, () => {
             this.update();
             onBase();
@@ -108,15 +103,9 @@ export class OverlayModel {
         this.refresh();
     }
 
-    /** Shows the overlay for a moment, whatever the active layer is. */
-    preview(): void {
-        this.previewTimer.start(() => this.refresh(), PREVIEW_MS);
-        this.refresh();
-    }
-
     /** Shows the overlay, whatever the active layer is, until told otherwise. */
-    holdPreview(held: boolean): void {
-        this.previewHeld = held;
+    setPreview(previewed: boolean): void {
+        this.previewed = previewed;
         this.refresh();
     }
 
@@ -157,7 +146,6 @@ export class OverlayModel {
     stop(): void {
         this.baseLayer.reset();
         this.visibility.stop();
-        this.previewTimer.cancel();
     }
 
     private endsOneShot(row: number, col: number): boolean {
@@ -205,7 +193,7 @@ export class OverlayModel {
 
     private refresh(): void {
         const active = this.activeLayer();
-        const pinned = (this.pinnedByUser || this.previewHeld || this.previewTimer.running) && active !== null;
+        const pinned = (this.pinnedByUser || this.previewed) && active !== null;
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;

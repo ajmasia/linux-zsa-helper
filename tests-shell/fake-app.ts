@@ -180,7 +180,8 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
         if (title) turnSwitch(window, title);
         if (pressed) press(window, pressed);
         if (chosen) choose(window, chosen[0]!, chosen[1]!);
-        if (slid) slide(window, slid[0]!, Number(slid[1]));
+        // Only in the one in use, as more than one may have it.
+        if (slid && window.isActive) slide(window, slid[0]!, Number(slid[1]));
     });
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {

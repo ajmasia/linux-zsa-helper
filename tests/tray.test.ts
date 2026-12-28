@@ -110,13 +110,13 @@ describe('shortcutKeys', () => {
 });
 
 describe('trayMenu', () => {
-    const state: MenuState = { lines: ['A', 'B'], pinned: true, shortcut: 'Alt+Super+K', showOnHold: false, opacity: 0.9, scale: 1, canRefresh: true };
+    const state: MenuState = { lines: ['A', 'B'], pinned: true, shortcut: 'Alt+Super+K', showOnHold: false, canRefresh: true };
     const find = (items: MenuItem[], wanted: string) => items.find(({ id }) => id === wanted)!;
 
     it('has the content and the order of the panel of macOS', () => {
         expect(trayMenu(state).filter(({ hidden }) => !hidden).map(({ label }) => label)).toEqual([
             'A', 'B', null,
-            'Pin overlay (Alt+Super+K)', 'Show while a layer is active', 'Opacity: 90 %', 'Size: 100 %', null,
+            'Pin overlay (Alt+Super+K)', 'Show while a layer is active', 'Opacity and size…', null,
             'Preferences…', 'Refresh Layout', null,
             'Quit ZSA Helper',
         ]);
@@ -124,21 +124,10 @@ describe('trayMenu', () => {
 
     it('tells what is on, and what can be chosen', () => {
         const menu = trayMenu({ ...state, shortcut: '', canRefresh: false });
-        expect(find(menu, 'pin')).toMatchObject({ label: 'Pin overlay', toggle: { on: true } });
-        expect(find(menu, 'show-on-hold').toggle!.on).toBe(false);
+        expect(find(menu, 'pin')).toMatchObject({ label: 'Pin overlay', on: true });
+        expect(find(menu, 'show-on-hold').on).toBe(false);
         expect(find(menu, 'refresh').enabled).toBe(false);
         expect(find(menu, 'line-0').enabled).toBe(false);
-    });
-
-    it('marks the value in use, and adds it if it is not in the list', () => {
-        const opacity = (value: number) => find(trayMenu({ ...state, opacity: value }), 'opacity').children!;
-        const on = (items: MenuItem[]) => items.filter(({ toggle }) => toggle!.on).map(({ label }) => label);
-        expect(on(opacity(0.9))).toEqual(['90 %']);
-        expect(opacity(0.9)).toHaveLength(8);
-        expect(on(opacity(0.92))).toEqual(['92 %']);
-        expect(opacity(0.92).map(({ label }) => label).slice(-3)).toEqual(['90 %', '92 %', '100 %']);
-        // What a sum of steps of 0.1 leaves.
-        expect(opacity(0.7999999999999999)).toHaveLength(8);
     });
 
     it('keeps the same items whatever there is to tell', () => {
@@ -151,7 +140,7 @@ describe('trayMenu', () => {
     });
 
     it('gives every item an id of its own', () => {
-        const ids = trayMenu({ ...state, scale: 1.1 }).flatMap(({ id, children = [] }) => [id, ...children.map(child => child.id)]);
+        const ids = trayMenu(state).map(({ id }) => id);
         expect(new Set(ids).size).toBe(ids.length);
     });
 });
