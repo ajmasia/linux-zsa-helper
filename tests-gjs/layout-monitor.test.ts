@@ -4,10 +4,10 @@ import { LayoutService } from '../src/layout/layout-service.js';
 import { FakeApi, fixture, MemoryStore } from './fake-layouts.js';
 import { describe, expect, it, sleep, waitFor } from './harness.js';
 
-function setup(result: FakeApi['result'] = 'ok') {
+function setup(result: FakeApi['result'] = 'ok', keymapp: () => Promise<unknown> = async () => null) {
     const api = new FakeApi(result);
     const cache = new MemoryStore();
-    const monitor = new LayoutMonitor(new LayoutService({ api, cache, keymapp: async () => null }));
+    const monitor = new LayoutMonitor(new LayoutService({ api, cache, keymapp }));
     const states: LayoutStatus['state'][] = [];
     monitor.on('status', status => states.push(status.state));
     const settled = () => waitFor(() => monitor.status.state !== 'loading', 'the layout');
@@ -126,6 +126,18 @@ describe('LayoutMonitor', () => {
         monitor.refresh();
         await settled();
         expect(revision(monitor.status)).toBe('nlzDl9 oryx-api');
+    });
+
+    it("prefers a layout that was not saved to Keymapp's copy when refreshing fails", async () => {
+        const { api, cache, monitor, settled } = setup('ok', async () => fixture());
+        cache.failWrites = true;
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await settled();
+        api.result = 'fail';
+        monitor.refresh();
+        await settled();
+        const { status } = monitor;
+        expect([revision(status), status.state === 'loaded' && status.notSaved]).toEqual(['nlzDl9 oryx-api', 'read-only file system']);
     });
 
     it('tries again a layout that failed when the keyboard is plugged in again', async () => {

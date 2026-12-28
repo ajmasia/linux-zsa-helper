@@ -84,7 +84,8 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
         try {
             const { layout, source, downloadError, notSaved } = await this.service.get(layoutId, revisionId, { forceRefresh });
             status = { state: 'loaded', layout, source, refreshError: forceRefresh ? downloadError : null, notSaved };
-            if (previous && previous.source !== 'stale-cache' && source === 'stale-cache') {
+            if (previous && previous.source !== 'stale-cache' && (source === 'stale-cache' || source === 'keymapp')) {
+                // An older revision, or a copy without the Navigators, is worse than the one in use.
                 status = { ...previous, refreshError: downloadError };
             }
         } catch (e) {
