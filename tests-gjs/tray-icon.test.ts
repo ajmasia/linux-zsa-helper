@@ -1,0 +1,221 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import { TrayIcon, type TrayView } from '../src/app/tray-icon.js';
+import type { TrayStatus } from '../src/core/status.js';
+import { trayMenu, type MenuState, type TrayAction } from '../src/core/tray/menu.js';
+import { describe, expect, it, waitFor } from './harness.js';
+import { TestBus } from './test-bus.js';
+
+const WATCHER = 'org.kde.StatusNotifierWatcher';
+const ITEM = 'org.kde.StatusNotifierItem';
+const MENU = 'com.canonical.dbusmenu';
+const WATCHER_INTERFACE = `<node><interface name="${WATCHER}"><method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method></interface></node>`;
+
+const STATE: MenuState = { lines: ['ZSA Voyager connected'], pinned: false, shortcut: '', showOnHold: true, opacity: 0.9, scale: 1, canRefresh: true };
+const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
+
+type Layout = [id: number, properties: Record<string, unknown>, children: Layout[]];
+
+/** A desktop that shows icons, or not yet, on a bus of its own. */
+class FakeDesktop {
+    readonly bus = new TestBus();
+    readonly registered: string[] = [];
+    readonly gone: string[] = [];
+    readonly signals: [name: string, details: unknown][] = [];
+    refuses = false;
+    private readonly connection = this.bus.connect();
+    private name = 0;
+
+    constructor() {
+        const info = Gio.DBusNodeInfo.new_for_xml(WATCHER_INTERFACE).lookup_interface(WATCHER);
+        this.connection.register_object('/StatusNotifierWatcher', info!, (_bus, _sender, _path, _interface, _method, parameters, invocation) => {
+            if (this.refuses) {
+                invocation.return_dbus_error('org.example.No', 'no');
+                return;
+            }
+            const [name] = parameters.recursiveUnpack() as [string];
+            this.registered.push(name);
+            Gio.bus_watch_name_on_connection(this.connection, name, Gio.BusNameWatcherFlags.NONE, null, () => this.gone.push(name));
+            invocation.return_value(null);
+        }, null, null);
+        for (const path of ['/StatusNotifierItem', '/MenuBar']) {
+            this.connection.signal_subscribe(null, null, null, path, null, Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _interface, name, details) =>
+                this.signals.push([name, details.recursiveUnpack()]));
+        }
+    }
+
+    appear(): void {
+        this.name = Gio.bus_own_name_on_connection(this.connection, WATCHER, Gio.BusNameOwnerFlags.NONE, null, null);
+    }
+
+    disappear(): void {
+        Gio.bus_unown_name(this.name);
+    }
+
+    call(path: string, name: string, method: string, parameters: GLib.Variant | null): Promise<unknown> {
+        return new Promise((resolve, reject) =>
+            this.connection.call(this.registered.at(-1)!, path, name, method, parameters, null, Gio.DBusCallFlags.NONE, 1000, null, (_bus, result) => {
+                try {
+                    resolve(this.connection.call_finish(result).recursiveUnpack());
+                } catch (e) {
+                    reject(e);
+                }
+            }));
+    }
+
+    async read(): Promise<Record<string, unknown>> {
+        return ((await this.call('/StatusNotifierItem', 'org.freedesktop.DBus.Properties', 'GetAll', new GLib.Variant('(s)', [ITEM]))) as [Record<string, unknown>])[0];
+    }
+
+    async layout(depth = -1, names: string[] = []): Promise<Layout> {
+        return ((await this.call('/MenuBar', MENU, 'GetLayout', new GLib.Variant('(iias)', [0, depth, names]))) as [number, Layout])[1];
+    }
+
+    choose(id: number): Promise<unknown> {
+        return this.call('/MenuBar', MENU, 'Event', new GLib.Variant('(isvu)', [id, 'clicked', new GLib.Variant('i', 0), 0]));
+    }
+
+    down(): void {
+        this.connection.close_sync(null);
+        this.bus.down();
+    }
+}
+
+async function withDesktop(body: (desktop: FakeDesktop, tray: TrayIcon, actions: TrayAction[], statuses: TrayStatus[]) => Promise<void>): Promise<void> {
+    const desktop = new FakeDesktop();
+    const tray = new TrayIcon('dev.test', desktop.bus.connect);
+    const actions: TrayAction[] = [];
+    const statuses: TrayStatus[] = [];
+    tray.on('action', action => actions.push(action));
+    tray.on('status', status => statuses.push(status));
+    try {
+        await body(desktop, tray, actions, statuses);
+    } finally {
+        tray.hide();
+        desktop.down();
+    }
+}
+
+const shown = async (desktop: FakeDesktop, tray: TrayIcon, first = view()) => {
+    desktop.appear();
+    tray.show(first);
+    await waitFor(() => tray.status === 'shown', 'the icon');
+};
+const labelled = (layout: Layout, label: string) => layout[2].find(([, properties]) => properties.label === label)!;
+
+describe('TrayIcon', () => {
+    it('shows the icon, dimmed without the keyboard', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ connected: false }));
+            const before = await desktop.read();
+            expect(before.Status).toBe('Active');
+            expect(before.IconName).toBe('dev.test-disconnected-symbolic');
+            expect(before.IconAccessibleDesc).toBe('ZSA Helper, keyboard not connected');
+            tray.show(view());
+            await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the change');
+            expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
+        }));
+
+    it('shows the name of the layer only when there is one', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray);
+            expect((await desktop.read()).XAyatanaLabel).toBe('');
+            tray.show(view({ layer: 'Nav' }));
+            await waitFor(() => desktop.signals.some(([name]) => name === 'XAyatanaNewLabel'), 'the name');
+            expect(desktop.signals.find(([name]) => name === 'XAyatanaNewLabel')![1]).toEqual(['Nav', '']);
+            expect((await desktop.read()).XAyatanaLabel).toBe('Nav');
+        }));
+
+    it('waits for a desktop that shows icons, and tells it again if it starts again', () =>
+        withDesktop(async (desktop, tray, _actions, statuses) => {
+            tray.show(view());
+            await waitFor(() => tray.status === 'unavailable', 'no icons');
+            desktop.appear();
+            await waitFor(() => tray.status === 'shown', 'the icon');
+            desktop.disappear();
+            await waitFor(() => tray.status === 'unavailable', 'no icons again');
+            desktop.appear();
+            await waitFor(() => tray.status === 'shown', 'the icon again');
+            expect(desktop.registered.length).toBe(2);
+            expect(statuses).toEqual(['starting', 'unavailable', 'shown', 'unavailable', 'shown']);
+        }));
+
+    it('says when the desktop does not take it', () =>
+        withDesktop(async (desktop, tray) => {
+            desktop.refuses = true;
+            desktop.appear();
+            tray.show(view());
+            await waitFor(() => tray.status === 'unavailable', 'the refusal');
+        }));
+
+    it('goes away when it is hidden, and can come back', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray);
+            tray.hide();
+            expect(tray.status).toBe('hidden');
+            await waitFor(() => desktop.gone.length === 1, 'the icon to go');
+            tray.show(view());
+            await waitFor(() => tray.status === 'shown', 'the icon');
+            expect(desktop.registered.length).toBe(2);
+        }));
+
+    it('opens the preferences when it is activated', () =>
+        withDesktop(async (desktop, tray, actions) => {
+            await shown(desktop, tray);
+            await desktop.call('/StatusNotifierItem', ITEM, 'Activate', new GLib.Variant('(ii)', [0, 0]));
+            expect(actions).toEqual([{ type: 'preferences' }]);
+        }));
+
+    it('offers the menu, and tells what is chosen', () =>
+        withDesktop(async (desktop, tray, actions) => {
+            await shown(desktop, tray, view({}, { lines: ['my_layout'], opacity: 0.5 }));
+            const layout = await desktop.layout();
+            expect(layout[2].filter(([, { visible }]) => visible !== false).map(([, { label, type }]) => label ?? type)).toEqual([
+                'my__layout', 'separator', 'Pin overlay', 'Show while a layer is active', 'Opacity: 50 %', 'Size: 100 %', 'separator',
+                'Preferences…', 'Refresh Layout', 'separator', 'Quit ZSA Helper',
+            ]);
+            const [, properties, values] = labelled(layout, 'Opacity: 50 %');
+            expect(properties['children-display']).toBe('submenu');
+            expect(values.filter(([, value]) => value['toggle-state'] === 1).map(([, value]) => value.label)).toEqual(['50 %']);
+            await desktop.choose(values[0]![0]);
+            await desktop.choose(labelled(layout, 'Pin overlay')[0]);
+            expect(actions).toEqual([{ type: 'opacity', value: 0.3 }, { type: 'pin' }]);
+        }));
+
+    it('does nothing with an item that is off, or gone', () =>
+        withDesktop(async (desktop, tray, actions) => {
+            await shown(desktop, tray, view({}, { canRefresh: false }));
+            await desktop.choose(labelled(await desktop.layout(), 'Refresh Layout')[0]);
+            await desktop.choose(999);
+            expect(actions).toEqual([]);
+        }));
+
+    it('tells only what changes in the menu', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray);
+            const [pin] = labelled(await desktop.layout(), 'Pin overlay');
+            desktop.signals.length = 0;
+            tray.show(view());
+            tray.show(view({}, { pinned: true }));
+            await waitFor(() => desktop.signals.length > 0, 'the change');
+            await desktop.read();
+            expect(desktop.signals).toEqual([
+                ['ItemsPropertiesUpdated', [[[pin, { label: 'Pin overlay', enabled: true, visible: true, 'toggle-type': 'checkmark', 'toggle-state': 1 }]], []]],
+            ]);
+            desktop.signals.length = 0;
+            tray.show(view({}, { pinned: true, opacity: 0.92 }));
+            await waitFor(() => desktop.signals.some(([name]) => name === 'LayoutUpdated'), 'the new value');
+            // The numbers of the others stay.
+            expect(labelled(await desktop.layout(), 'Pin overlay')[0]).toBe(pin);
+        }));
+
+    it('answers with as much of the menu as it is asked for', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray);
+            expect((await desktop.layout(0))[2]).toEqual([]);
+            const [, , items] = await desktop.layout(1, ['type']);
+            expect(items.length).toBe(13);
+            expect(items.every(([, properties, children]) => children.length === 0 && Object.keys(properties).every(name => name === 'type'))).toBe(true);
+            await expect(desktop.call('/MenuBar', MENU, 'GetLayout', new GLib.Variant('(iias)', [999, -1, []]))).toReject();
+        }));
+});

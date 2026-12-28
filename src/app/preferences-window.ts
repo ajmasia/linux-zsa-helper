@@ -10,6 +10,7 @@ import {
     type OverlayStatus,
     type ShortcutStatus,
     type StatusLevel,
+    type TrayStatus,
 } from '../core/status.js';
 import { POSITIONS, type Position } from '../core/overlay/placement.js';
 import { screenChoices, type ScreenChoice } from '../core/overlay/screens.js';
@@ -18,7 +19,7 @@ import type { Autostart } from './autostart.js';
 import { ChoiceRow } from './choice-row.js';
 import { LayersRow } from './layers-row.js';
 import type { Screens } from './screens.js';
-import { chooseScreen, chosenScreen } from './settings.js';
+import { chooseScreen, chosenScreen, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -42,6 +43,18 @@ const POSITION_NAMES: Record<Position, string> = {
     'bottom-right': 'Bottom right',
 };
 
+const TOP_BAR_NAMES: Record<TopBarStyle, string> = {
+    icon: 'Icon',
+    'icon-and-layer': 'Icon and active layer',
+    hidden: 'Nothing',
+};
+
+/** What the user reads for keys such as `<Alt><Super>k`, or nothing if they are not known. */
+export function acceleratorLabel(accelerator: string): string {
+    const [ok, code, modifiers] = Gtk.accelerator_parse(accelerator);
+    return ok ? Gtk.accelerator_get_label(code, modifiers) : '';
+}
+
 /** The window of the app: how everything is, and what can be changed. Closing it leaves the app running. */
 export class PreferencesWindow {
     private readonly window: Adw.ApplicationWindow;
@@ -53,6 +66,7 @@ export class PreferencesWindow {
     private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
     private readonly layers: LayersRow;
     private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
+    private readonly topBar = new ChoiceRow('Show', index => this.settings.set_string('top-bar', TOP_BAR_STYLES[index]!));
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
     constructor(
@@ -78,7 +92,7 @@ export class PreferencesWindow {
             stack.add_titled_with_icon(page, name, title, iconName);
         };
         add('status', 'Status', 'dialog-information-symbolic', [this.group]);
-        add('general', 'General', 'input-keyboard-symbolic', [this.pinGroup(), this.holdGroup(), this.loginGroup()]);
+        add('general', 'General', 'input-keyboard-symbolic', [this.pinGroup(), this.holdGroup(), this.topBarGroup(), this.loginGroup()]);
         add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.placeGroup(), this.styleGroup(), this.keysGroup()]);
 
         const header = new Adw.HeaderBar({ titleWidget: new Adw.ViewSwitcher({ stack, policy: Adw.ViewSwitcherPolicy.WIDE }) });
@@ -124,6 +138,15 @@ export class PreferencesWindow {
         }
         this.settings.bind('show-on-hold', this.layers.row, 'sensitive', Gio.SettingsBindFlags.GET);
         group.add(this.layers.row);
+        return group;
+    }
+
+    private topBarGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Top Bar' });
+        const sync = () => this.topBar.show(TOP_BAR_STYLES.map(style => TOP_BAR_NAMES[style]), TOP_BAR_STYLES.indexOf(topBarOf(this.settings)));
+        this.settings.connect('changed::top-bar', sync);
+        sync();
+        group.add(this.topBar.row);
         return group;
     }
 
@@ -210,11 +233,11 @@ export class PreferencesWindow {
         return row;
     }
 
-    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus): void {
-        this.shortcut.subtitle = describeShortcut(shortcut, accelerator => {
-            const [ok, key, modifiers] = Gtk.accelerator_parse(accelerator);
-            return ok ? Gtk.accelerator_get_label(key, modifiers) : '';
-        });
+    show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus, tray: TrayStatus): void {
+        this.shortcut.subtitle = describeShortcut(shortcut, acceleratorLabel);
+        this.topBar.row.subtitle = tray === 'unavailable'
+            ? 'GNOME only shows it with the extension “AppIndicator and KStatusNotifierItem Support”'
+            : '';
         const askAgain = shortcut.state === 'refused' || shortcut.state === 'unanswered';
         this.shortcutButton.visible = askAgain || shortcut.state === 'ready';
         this.shortcutButton.label = askAgain ? 'Ask Again' : 'Change…';
@@ -242,6 +265,14 @@ export class PreferencesWindow {
             image.tooltipText = name;
             image.cssClasses = [style];
         });
+    }
+
+    /** From the top bar, which does not give the focus to a window that is open behind others: only to a new one. */
+    presentAnew(): void {
+        if (!this.window.isActive) {
+            this.window.visible = false;
+        }
+        this.present();
     }
 
     present(): void {

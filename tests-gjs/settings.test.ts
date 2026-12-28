@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import { chooseScreen, chosenScreen, lookOf, openSettings, placeOf, rulesOf, setQuietLayers } from '../src/app/settings.js';
+import { chooseScreen, chosenScreen, lookOf, openSettings, placeOf, rulesOf, setQuietLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
 import { DEFAULT_RULES } from '../src/core/overlay/model.js';
 import { DEFAULT_PLACE, POSITIONS } from '../src/core/overlay/placement.js';
 import { DEFAULT_LOOK } from '../src/core/overlay/scene.js';
@@ -28,6 +28,13 @@ describe('openSettings', () => {
         }
         const [, allowed] = settings.settingsSchema.get_key('position').get_range().recursiveUnpack() as [string, string[]];
         expect(allowed.sort()).toEqual([...POSITIONS].sort());
+    });
+
+    it('shows the icon alone in the top bar, and takes the other styles', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        expect(topBarOf(settings)).toBe('icon');
+        const [, allowed] = settings.settingsSchema.get_key('top-bar').get_range().recursiveUnpack() as [string, string[]];
+        expect(allowed.sort()).toEqual([...TOP_BAR_STYLES].sort());
     });
 
     it('remembers the screen, and forgets it for the main one', () => {

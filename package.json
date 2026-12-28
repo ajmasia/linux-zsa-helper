@@ -7,14 +7,14 @@
   "license": "GPL-3.0-or-later",
   "packageManager": "pnpm@10.30.3",
   "scripts": {
-    "build": "tsc && pnpm schemas dist/schemas",
-    "schemas": "bash -c 'mkdir -p \"$1\" && glib-compile-schemas --strict --targetdir=\"$1\" data' schemas",
+    "build": "tsc && pnpm data dist",
+    "data": "bash -c 'mkdir -p \"$1/schemas\" \"$1/icons\" && glib-compile-schemas --strict --targetdir=\"$1/schemas\" data && cp data/icons/*-symbolic.svg \"$1/icons\"' data",
     "start": "pnpm build && gjs -m dist/main.js",
     "deb": "packaging/debian/build.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.gjs-tests.json --noEmit",
     "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell",
     "test": "vitest run && pnpm test:gjs",
-    "build:tests": "tsc -p tsconfig.gjs-tests.json && pnpm schemas dist-tests/src/schemas",
+    "build:tests": "tsc -p tsconfig.gjs-tests.json && pnpm data dist-tests/src",
     "test:gjs": "pnpm build:tests && GSETTINGS_BACKEND=memory gjs -m dist-tests/tests-gjs/main.js",
     "test:shell": "pnpm build:tests && bash tests-shell/run.sh"
   },

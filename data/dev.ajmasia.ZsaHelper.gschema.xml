@@ -63,6 +63,16 @@
       <summary>Light up pressed keys</summary>
       <description>Light up each key on the overlay while it is pressed.</description>
     </key>
+    <key name="top-bar" type="s">
+      <choices>
+        <choice value="icon"/>
+        <choice value="icon-and-layer"/>
+        <choice value="hidden"/>
+      </choices>
+      <default>'icon'</default>
+      <summary>Top bar</summary>
+      <description>What the top bar shows: the icon, also the name of the active layer, or nothing.</description>
+    </key>
     <key name="shortcut-refused" type="b">
       <default>false</default>
       <summary>The shortcut was refused</summary>

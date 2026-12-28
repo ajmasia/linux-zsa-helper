@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- An icon in the top bar, dimmed while the keyboard is not connected. Its menu tells the state of the keyboard and the active layer, pins the overlay, changes its
+  opacity and size, opens the preferences and quits the app; a double click opens the preferences. It can also show the name of the active layer, or be hidden. GNOME
+  only shows it with the AppIndicator extension, and the preferences say so when it is missing.
 - A package for Debian 13 and later. It gives access to the Voyager without more steps than plugging it in again.
 - An app that finds the ZSA Voyager and shows how it is: connected, missing, without permission to read
   it, with firmware not built by Oryx, or another ZSA keyboard, which is not supported. It reconnects by itself after unplugging the
