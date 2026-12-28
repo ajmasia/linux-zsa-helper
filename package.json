@@ -10,6 +10,7 @@
     "build": "tsc && pnpm schemas dist/schemas",
     "schemas": "bash -c 'mkdir -p \"$1\" && glib-compile-schemas --strict --targetdir=\"$1\" data' schemas",
     "start": "pnpm build && gjs -m dist/main.js",
+    "deb": "packaging/debian/build.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.gjs-tests.json --noEmit",
     "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell",
     "test": "vitest run && pnpm test:gjs",

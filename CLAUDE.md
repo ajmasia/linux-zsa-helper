@@ -27,6 +27,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test`. `pnpm start` opens the app in the session.
 - `pnpm test:shell [folder] [checks]` checks the app and its overlay in headless GNOME Shells with a fake keyboard,
   isolated from the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
+- `pnpm deb` builds the package for Debian in `build/`, and `packaging/debian/check.sh` installs, starts and removes it in
+  a container. `packaging/install.sh` has the files of every package.
 - `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
   is tested with GJS (`tests-gjs/`).
 - The overlay is a process of its own (`src/overlay/`), as it needs X11 and the window does not. The app

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A package for Debian 13 and later. It gives access to the Voyager without more steps than plugging it in again.
 - An app that finds the ZSA Voyager and shows how it is: connected, missing, without permission to read
   it, with firmware not built by Oryx, or another ZSA keyboard, which is not supported. It reconnects by itself after unplugging the
   keyboard, flashing it or suspending the computer.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ZSA Helper
+Comment=See the active layer of your ZSA Voyager on the screen
+Exec=zsa-helper
+TryExec=zsa-helper
+Icon=dev.ajmasia.ZsaHelper
+Categories=Utility;
+Keywords=keyboard;layer;layout;Voyager;Oryx;ZSA;overlay;
+StartupNotify=true
