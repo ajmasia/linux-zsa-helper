@@ -59,6 +59,19 @@ describe('resolveKeyLabel', () => {
         expect(label(BRD_SYS, 31)).toMatchObject({ main: 'Flash' });
     });
 
+    it('labels a modifier with the others it goes with', () => {
+        const others = { ctrl: false, shift: false, alt: false, altGr: false, gui: true };
+        const key: Key = { tap: { code: 'KC_A' }, hold: { code: 'KC_LEFT_ALT', modifiers: others } };
+        const one = { ...layout, layers: [{ ...layout.layers[MAIN]!, keys: [key, { hold: key.hold }] }] };
+        expect(resolveKeyLabel(one, 0, 0)).toMatchObject({ main: 'A', sub: 'Super+Alt' });
+        expect(resolveKeyLabel(one, 0, 1)).toMatchObject({ main: 'Super+Alt', kind: 'modifier' });
+    });
+
+    it.each(['KC_NO', 'KC_TRANSPARENT'])('shows what a key does when held if its tap is %s', code => {
+        const one = { ...layout, layers: [{ ...layout.layers[MAIN]!, keys: [{ tap: { code }, hold: { code: 'KC_LEFT_CTRL' } }] }] };
+        expect(resolveKeyLabel(one, 0, 0)).toMatchObject({ main: 'Ctrl', kind: 'modifier' });
+    });
+
     it('labels modifiers and media keys', () => {
         expect(label(SYM, 16)).toMatchObject({ main: '⇧', kind: 'modifier' });
         expect(label(BRD_SYS, 10)).toMatchObject({ main: '🔇', kind: 'action' });
@@ -93,6 +106,11 @@ describe('resolveKeyLabel', () => {
     it('reports unknown keycodes without failing', () => {
         const odd = { ...layout, layers: [{ ...layout.layers[MAIN]!, keys: [{ tap: { code: 'KC_LAUNCHPAD' } }] }] };
         expect(resolveKeyLabel(odd, 0, 0)).toMatchObject({ main: 'LAUNCHPAD', unknownCodes: ['KC_LAUNCHPAD'] });
+    });
+
+    it('does not take the name of an object property for a known keycode', () => {
+        const odd = { ...layout, layers: [{ ...layout.layers[MAIN]!, keys: [{ tap: { code: 'constructor', layer: 1 } }] }] };
+        expect(resolveKeyLabel(odd, 0, 0)).toEqual({ main: 'constructor', kind: 'action', inherited: false, unknownCodes: ['constructor'] });
     });
 });
 

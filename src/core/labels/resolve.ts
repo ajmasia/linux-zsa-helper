@@ -158,8 +158,10 @@ function resolveKey(layout: Layout, key: Key): KeyLabel {
         return label;
     };
 
-    const primary = describe(key.tap ?? key.hold ?? key.tapHold ?? key.doubleTap);
-    const secondaryAction = key.tap ? (key.hold ?? key.tapHold) : undefined;
+    // A tap that does nothing leaves the key to what it does otherwise.
+    const tap = key.tap && !doesNothing(key.tap) ? key.tap : undefined;
+    const primary = describe(tap ?? key.hold ?? key.tapHold ?? key.doubleTap);
+    const secondaryAction = tap ? (key.hold ?? key.tapHold) : undefined;
     const secondary = describe(secondaryAction);
 
     const main = key.customLabel ?? primary?.text ?? '';
@@ -170,7 +172,7 @@ function resolveKey(layout: Layout, key: Key): KeyLabel {
         label.color = color;
     }
     // Only a plain tap toggles the lock; with modifiers it is a different shortcut.
-    const lock = key.tap && !key.tap.modifiers ? LOCK_CODES[key.tap.code] : undefined;
+    const lock = key.tap && !key.tap.modifiers ? labelIn(LOCK_CODES, key.tap.code) : undefined;
     if (lock) {
         label.lock = lock;
     }
@@ -184,11 +186,11 @@ function resolveKey(layout: Layout, key: Key): KeyLabel {
 function labelAction(layout: Layout, action: Action): ActionLabel {
     const { code } = action;
 
-    if (NO_CODES.has(code) || TRANSPARENT_CODES.has(code)) {
+    if (doesNothing(action)) {
         return { text: '', kind: 'empty' };
     }
 
-    const layerPrefix = LAYER_ACTION_PREFIX[code];
+    const layerPrefix = labelIn(LAYER_ACTION_PREFIX, code);
     if (layerPrefix !== undefined && action.layer !== undefined) {
         const title = layout.layers.find(l => l.index === action.layer)?.title ?? `L${action.layer}`;
         return { text: `${layerPrefix}${title}`, kind: 'layer' };
@@ -198,19 +200,19 @@ function labelAction(layout: Layout, action: Action): ActionLabel {
         return { text: `1×${modifierBitsLabel(action.modifier)}`, kind: 'modifier' };
     }
 
-    const actionLabel = ACTION_LABELS[code];
+    const actionLabel = labelIn(ACTION_LABELS, code);
     if (actionLabel !== undefined) {
         return { text: actionLabel, kind: 'action' };
     }
 
-    const base = US_KEYCODE_LABELS[code];
+    const base = labelIn(US_KEYCODE_LABELS, code);
     if (base === undefined) {
         const text = code.replace(/^KC_/, '');
         return { text: withModifiers(text, action.modifiers), kind: 'action', unknown: code };
     }
 
     if (MODIFIER_KEYCODES.has(code)) {
-        return { text: base, kind: 'modifier' };
+        return { text: withModifiers(base, action.modifiers, '+'), kind: 'modifier' };
     }
 
     const isChar = /^[\x21-\x7e]$/.test(base) && !action.modifiers;
@@ -218,7 +220,7 @@ function labelAction(layout: Layout, action: Action): ActionLabel {
 }
 
 /** Prefixes a label with its modifiers, e.g. `Ctrl+⇧ ⇥` for Ctrl+Shift+Tab. */
-function withModifiers(text: string, modifiers: Modifiers | undefined): string {
+function withModifiers(text: string, modifiers: Modifiers | undefined, separator = ' '): string {
     if (!modifiers) {
         return text;
     }
@@ -229,7 +231,7 @@ function withModifiers(text: string, modifiers: Modifiers | undefined): string {
         modifiers.shift && '⇧',
         modifiers.gui && 'Super',
     ].filter((part): part is string => typeof part === 'string');
-    return parts.length > 0 ? `${parts.join('+')} ${text}` : text;
+    return parts.length > 0 ? `${parts.join('+')}${separator}${text}` : text;
 }
 
 /** Labels a QMK mod-bit expression such as `MOD_RALT` or `MOD_LCTL | MOD_LSFT`. */
@@ -237,6 +239,15 @@ function modifierBitsLabel(modifier: string | undefined): string {
     const bits = modifier?.match(/MOD_[A-Z]+/g) ?? [];
     const labels = bits.map(bit => MOD_BIT_LABELS[bit] ?? bit.replace(/^MOD_/, ''));
     return labels.length > 0 ? labels.join('+') : 'Mod';
+}
+
+/** The codes come from Oryx: one could be the name of a property that every object has. */
+function labelIn<T>(labels: Readonly<Record<string, T>>, code: string): T | undefined {
+    return Object.hasOwn(labels, code) ? labels[code] : undefined;
+}
+
+function doesNothing({ code }: Action): boolean {
+    return NO_CODES.has(code) || TRANSPARENT_CODES.has(code);
 }
 
 function customLabelKind(label: string): KeyLabelKind {
