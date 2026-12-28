@@ -24,7 +24,7 @@ const VOYAGER = { name: 'ZSA Technology Labs Voyager', product: '1977', descript
 describe('findZsaRawHid', () => {
     it('skips the typing interface', async () => {
         const found = await findZsaRawHid(null, sysfs([{ ...VOYAGER, descriptor: TYPING }, VOYAGER]));
-        expect(found).toEqual({ path: '/dev/hidraw1', name: VOYAGER.name, productId: 0x1977 });
+        expect(found).toEqual({ path: '/dev/hidraw1', name: VOYAGER.name, productId: 0x1977, rawHid: true });
     });
 
     it('prefers a Voyager to another ZSA keyboard', async () => {
@@ -33,6 +33,18 @@ describe('findZsaRawHid', () => {
 
     it('finds another ZSA keyboard when there is no Voyager', async () => {
         expect((await findZsaRawHid(null, sysfs([MOONLANDER])))?.name).toBe(MOONLANDER.name);
+    });
+
+    it('tells when a ZSA keyboard has no raw HID interface', async () => {
+        const typing = { ...MOONLANDER, descriptor: TYPING };
+        expect(await findZsaRawHid(null, sysfs([typing]))).toEqual({ path: '/dev/hidraw0', name: MOONLANDER.name, productId: 0x1969, rawHid: false });
+        expect((await findZsaRawHid(null, sysfs([typing, MOONLANDER])))?.path).toBe('/dev/hidraw1');
+    });
+
+    it('ignores keyboards of other brands', async () => {
+        const root = sysfs([VOYAGER]);
+        GLib.file_set_contents(`${root.get_path()}/hidraw0/device/uevent`, 'HID_ID=0003:00003434:00000100\nHID_NAME=Keychron\n');
+        expect(await findZsaRawHid(null, root)).toBe(null);
     });
 
     it('finds nothing without devices or without the folder', async () => {

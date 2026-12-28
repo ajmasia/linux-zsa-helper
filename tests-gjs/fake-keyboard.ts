@@ -2,7 +2,7 @@ import Gio from 'gi://Gio';
 import { PermissionDeniedError, type DeviceEnvironment, type HidConnection } from '../src/device/transport.js';
 import type { RawHidDevice } from '../src/device/discovery.js';
 
-export const VOYAGER: RawHidDevice = { path: '/dev/hidraw4', name: 'ZSA Technology Labs Voyager', productId: 0x1977 };
+export const VOYAGER: RawHidDevice = { path: '/dev/hidraw4', name: 'ZSA Technology Labs Voyager', productId: 0x1977, rawHid: true };
 
 export function report(...bytes: number[]): Uint8Array {
     const buffer = new Uint8Array(32);

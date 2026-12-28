@@ -28,6 +28,14 @@ describe('describeStatus', () => {
         expect(rows).toEqual([{ title: 'Keyboard', value: expect.stringContaining('only the ZSA Voyager'), level: 'error' }]);
     });
 
+    it('explains what to do with firmware that does not talk to apps', () => {
+        const rows = describeStatus({ ...INITIAL_STATUS, device: 'no-oryx', deviceName: 'ZSA Technology Labs Voyager' });
+        expect(rows).toEqual([
+            { title: 'Keyboard', value: 'ZSA Technology Labs Voyager', level: 'ok' },
+            { title: 'Firmware', value: expect.stringContaining('Oryx'), level: 'error' },
+        ]);
+    });
+
     it('warns while the keyboard is missing', () => {
         expect(levels({ ...INITIAL_STATUS, device: 'searching' })).toEqual({ Keyboard: 'warning' });
     });

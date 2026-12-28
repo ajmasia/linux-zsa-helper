@@ -18,7 +18,7 @@ export type DeviceState =
     | { status: 'stopped' }
     | { status: 'searching' }
     | { status: 'connected'; path: string; name: string; productId: number | null }
-    | { status: 'error'; reason: 'permission'; path: string; name: string; productId: number | null };
+    | { status: 'error'; reason: 'permission' | 'no-oryx'; path: string; name: string; productId: number | null };
 
 export interface DeviceEvents extends Record<string, unknown> {
     state: DeviceState;
@@ -129,6 +129,12 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
                 return;
             }
 
+            if (!device.rawHid) {
+                // Hotplug tells when to look again: it was flashed, or its interface took longer to appear.
+                this.setState({ status: 'error', reason: 'no-oryx', path: device.path, name: device.name, productId: device.productId });
+                return;
+            }
+
             let connection: HidConnection;
             try {
                 connection = await this.environment.open(device.path, cancellable);
@@ -166,6 +172,10 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
             this.disconnected();
         } finally {
             this.connecting = false;
+            if (cancellable !== this.cancellable && this.state.status === 'searching') {
+                // Stopped and started again meanwhile: that start found this attempt under way.
+                void this.connect();
+            }
         }
     }
 

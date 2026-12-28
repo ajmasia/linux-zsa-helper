@@ -15,7 +15,7 @@ function follow(): boolean {
     if (wanted !== state) {
         state = wanted;
         environment.device =
-            state === 'none' ? null : state === 'moonlander' ? { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969 } : VOYAGER;
+            state === 'none' ? null : state === 'moonlander' ? { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: true } : VOYAGER;
         environment.denyPermission = state === 'denied';
         if (environment.connections.length > 0) {
             environment.last.unplug();

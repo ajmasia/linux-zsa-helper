@@ -36,9 +36,9 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
         const lastError = state.status === 'connected' ? null : this.current.lastError;
         this.current = { ...INITIAL_STATUS, lastError };
         if (state.status === 'connected' || state.status === 'error') {
-            const allowed = state.status === 'connected' ? 'connected' : 'permission-denied';
+            const voyager = state.status === 'connected' ? 'connected' : state.reason === 'no-oryx' ? 'no-oryx' : 'permission-denied';
             this.update({
-                device: isVoyager(state.productId) ? allowed : 'unsupported',
+                device: isVoyager(state.productId) ? voyager : 'unsupported',
                 deviceName: state.name,
                 devicePath: state.path,
             });

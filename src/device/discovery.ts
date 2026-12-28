@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 import Gio from '../lib/gio.js';
 import { isVoyager } from '../core/status.js';
-import { hidName, hidProductId, isZsaRawHid } from '../core/oryx/hid-match.js';
+import { hidName, hidProductId, isZsa, isZsaRawHid } from '../core/oryx/hid-match.js';
 
 const HIDRAW_CLASS_DIR = '/sys/class/hidraw';
 
@@ -12,9 +12,14 @@ export interface RawHidDevice {
     name: string;
     /** USB product id, e.g. 0x1977 for the Voyager. */
     productId: number | null;
+    /** Whether it has the interface of Oryx. Without it, `path` is the one of another interface. */
+    rawHid: boolean;
 }
 
-/** Finds the Oryx raw HID interface of a connected ZSA keyboard, if any. A Voyager goes before the others. */
+/** A Voyager goes before other keyboards, and then the interface of Oryx before the others. */
+const rank = ({ productId, rawHid }: RawHidDevice): number => (isVoyager(productId) ? 2 : 0) + (rawHid ? 1 : 0);
+
+/** Finds the connected ZSA keyboard, if any, by its Oryx raw HID interface when it has one. */
 export async function findZsaRawHid(
     cancellable: Gio.Cancellable | null = null,
     dir: Gio.File = Gio.File.new_for_path(HIDRAW_CLASS_DIR),
@@ -29,19 +34,24 @@ export async function findZsaRawHid(
         throw e;
     }
 
-    let other: RawHidDevice | null = null;
+    let best: RawHidDevice | null = null;
     for (const name of names.filter(n => n.startsWith('hidraw')).sort()) {
         const device = dir.get_child(name).get_child('device');
         try {
             const [uevent] = await device.get_child('uevent').load_contents_async(cancellable);
             const [descriptor] = await device.get_child('report_descriptor').load_contents_async(cancellable);
             const ueventText = new TextDecoder().decode(uevent);
-            if (isZsaRawHid(ueventText, descriptor)) {
-                const found = { path: `/dev/${name}`, name: hidName(ueventText) ?? 'ZSA keyboard', productId: hidProductId(ueventText) };
-                if (isVoyager(found.productId)) {
-                    return found;
-                }
-                other ??= found;
+            if (!isZsa(ueventText)) {
+                continue;
+            }
+            const found: RawHidDevice = {
+                path: `/dev/${name}`,
+                name: hidName(ueventText) ?? 'ZSA keyboard',
+                productId: hidProductId(ueventText),
+                rawHid: isZsaRawHid(ueventText, descriptor),
+            };
+            if (!best || rank(found) > rank(best)) {
+                best = found;
             }
         } catch (e) {
             if (e instanceof GLib.Error && e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
@@ -50,7 +60,7 @@ export async function findZsaRawHid(
             // The device vanished or is unreadable while scanning: skip it.
         }
     }
-    return other;
+    return best;
 }
 
 async function listChildren(dir: Gio.File, cancellable: Gio.Cancellable | null): Promise<string[]> {

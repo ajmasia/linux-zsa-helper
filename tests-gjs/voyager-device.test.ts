@@ -103,7 +103,7 @@ describe('VoyagerDevice', () => {
 
     it('ignores what a closed connection still delivers', async () => {
         const environment = new FakeEnvironment();
-        environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969 };
+        environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: true };
         const { device } = setup(environment);
         const layers: number[] = [];
         device.on('layer', layer => layers.push(layer));
@@ -143,7 +143,7 @@ describe('VoyagerDevice', () => {
 
     it('moves to a Voyager plugged in while another ZSA keyboard is in use', async () => {
         const environment = new FakeEnvironment();
-        environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969 };
+        environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: true };
         const { device, states } = setup(environment);
         device.start();
         await waitFor(() => states.includes('connected'), 'connected');
@@ -151,7 +151,7 @@ describe('VoyagerDevice', () => {
         environment.hotplug?.();
         await waitFor(() => environment.connections.length === 2, 'second connection');
         expect(environment.connections[0]!.closed).toBe(true);
-        expect(device.currentState).toEqual({ status: 'connected', ...VOYAGER });
+        expect(device.currentState).toEqual({ status: 'connected', path: VOYAGER.path, name: VOYAGER.name, productId: VOYAGER.productId });
         device.stop();
     });
 
@@ -181,6 +181,20 @@ describe('VoyagerDevice', () => {
         await sleep(20);
         expect(states).toEqual(['searching', 'stopped']);
         expect(environment.connections.every(c => c.closed)).toBe(true);
+    });
+
+    it('connects when started again while it was opening', async () => {
+        const environment = new FakeEnvironment();
+        let release: () => void = () => {};
+        environment.openGate = new Promise(resolve => (release = resolve));
+        const { device } = setup(environment);
+        device.start();
+        await sleep(10);
+        device.stop();
+        device.start();
+        release();
+        await waitFor(() => device.currentState.status === 'connected', 'connected');
+        device.stop();
     });
 
     it('pairs again after resuming from suspend', async () => {

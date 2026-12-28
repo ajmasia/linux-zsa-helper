@@ -54,12 +54,32 @@ describe('KeyboardMonitor', () => {
 
     it('reports another ZSA keyboard as not supported and ignores its answers', async () => {
         const environment = new FakeEnvironment();
-        environment.device = { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969 };
+        environment.device = { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: true };
         const { monitor } = setup(environment);
         await waitFor(() => monitor.status.device === 'unsupported', 'unsupported');
         answer(environment);
         await waitFor(() => environment.last.idle, 'answers read');
         expect([monitor.status.deviceName, monitor.status.firmware]).toEqual(['ZSA Moonlander Mark I', null]);
+        monitor.stop();
+    });
+
+    it('tells a Voyager without Oryx firmware from one that is missing', async () => {
+        const environment = new FakeEnvironment();
+        environment.device = { ...VOYAGER, rawHid: false };
+        const { monitor } = setup(environment);
+        await waitFor(() => monitor.status.device === 'no-oryx', 'no Oryx firmware');
+        expect(environment.connections.length).toBe(0);
+        environment.device = VOYAGER;
+        environment.hotplug?.();
+        await waitFor(() => monitor.status.device === 'connected', 'connected after flashing');
+        monitor.stop();
+    });
+
+    it('reports another ZSA keyboard without Oryx firmware as not supported', async () => {
+        const environment = new FakeEnvironment();
+        environment.device = { path: '/dev/hidraw5', name: 'ZSA Moonlander Mark I', productId: 0x1969, rawHid: false };
+        const { monitor } = setup(environment);
+        await waitFor(() => monitor.status.device === 'unsupported', 'unsupported');
         monitor.stop();
     });
 

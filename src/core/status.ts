@@ -2,7 +2,7 @@ import { SUPPORTED_PROTOCOL_VERSIONS } from './oryx/commands.js';
 
 /** What the app knows about the keyboard, for the window to show. */
 export interface KeyboardStatus {
-    device: 'stopped' | 'searching' | 'connected' | 'permission-denied' | 'unsupported';
+    device: 'stopped' | 'searching' | 'connected' | 'permission-denied' | 'no-oryx' | 'unsupported';
     deviceName: string | null;
     devicePath: string | null;
     protocol: number | null;
@@ -54,6 +54,10 @@ export function describeStatus(status: KeyboardStatus): StatusRow[] {
                 value: `No access to ${status.devicePath ?? 'the keyboard'}. Install ZSA's udev rule (50-zsa.rules) and plug the keyboard in again`,
                 level: 'error',
             });
+            break;
+        case 'no-oryx':
+            rows.push({ title: 'Keyboard', value: status.deviceName ?? 'Found', level: 'ok' });
+            rows.push({ title: 'Firmware', value: 'It does not talk to apps. Flash a layout built with Oryx', level: 'error' });
             break;
         case 'unsupported':
             rows.push({ title: 'Keyboard', value: `${status.deviceName ?? 'This keyboard'} is not supported; only the ZSA Voyager is`, level: 'error' });
