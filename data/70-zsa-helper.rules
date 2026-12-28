@@ -1,0 +1,4 @@
+# Lets the user in front of the computer talk to the firmware of a ZSA Voyager, to know its active layer.
+# Only its interface for apps, and not the one of the keyboard itself.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3297", ATTRS{idProduct}=="1977", ENV{ZSA_HELPER_VOYAGER}="1"
+ENV{ZSA_HELPER_VOYAGER}=="1", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"

@@ -82,7 +82,7 @@ export function describeStatus(status: KeyboardStatus, layout: LayoutStatus = { 
             rows.push({ title: 'Keyboard', value: status.deviceName ?? 'Found', level: 'ok' });
             rows.push({
                 title: 'Permissions',
-                value: `No access to ${status.devicePath ?? 'the keyboard'}. Install ZSA's udev rule (50-zsa.rules) and plug the keyboard in again`,
+                value: `No access to ${status.devicePath ?? 'the keyboard'}. Plug the keyboard in again. If ZSA Helper is not installed as a package, add ZSA's udev rule (50-zsa.rules) first`,
                 level: 'error',
             });
             break;
