@@ -21,5 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Pressed keys light up on the overlay, which can be switched off in the window: other X11 apps
   could see which keys are lit while the overlay is visible. The Navigator lights up while
   its layer is on, and the keys of Caps Lock and Num Lock show a green light while they are on.
+- *Super + Alt + K* pins the overlay from any app, and unpins it. While pinned, it follows every layer, the base
+  one included, so everything you type lights up. It hides while the screen is locked. The desktop asks to allow
+  the shortcut the first time, and the window shows its keys and lets you choose others.
 - The base layer is the one the keyboard rests on, so a layout can have one for each system.
 - It goes on running when its window is closed. Opening it again shows the window, and *Quit* stops it.

@@ -42,6 +42,19 @@ export type LayoutStatus =
 /** How the overlay is. `no-display`: there is no X11 display to show it on. */
 export type OverlayStatus = 'starting' | 'ready' | 'no-display' | 'failed';
 
+/**
+ * How the shortcut that works in any app is. `refused`: the user said no, now or before.
+ * `unanswered`: the question ended before the user answered it.
+ * `not-installed`: the desktop only takes shortcuts of apps it knows. `unavailable`: it has none.
+ */
+export type ShortcutStatus =
+    | { state: 'asking' | 'refused' | 'unanswered' | 'not-installed' | 'unavailable' }
+    /**
+     * `trigger`: the keys, as the desktop says them, or nothing if the user took them away.
+     * `stale`: changed outside the app, and not known to work yet.
+     */
+    | { state: 'ready'; trigger: string; stale: boolean };
+
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'pending';
 
 export interface StatusRow {
@@ -108,6 +121,30 @@ export function describeOverlay(status: OverlayStatus): StatusRow {
             return { title, value: 'It cannot be shown: it needs XWayland, which is not available', level: 'error' };
         case 'failed':
             return { title, value: 'It stopped working. Quit ZSA Helper and open it again', level: 'error' };
+    }
+}
+
+/** The keys come as `Press <Alt><Super>k`; `label` turns the accelerator into what the user reads. */
+export function describeShortcut(status: ShortcutStatus, label: (accelerator: string) => string): string {
+    switch (status.state) {
+        case 'ready': {
+            if (!status.trigger) {
+                return 'It has no keys';
+            }
+            const accelerator = /(?:<\w+>)*[^\s<>]+$/.exec(status.trigger)?.[0];
+            const keys = (accelerator && label(accelerator)) || status.trigger;
+            return status.stale ? `${keys}. If it does not work, log out and in again` : keys;
+        }
+        case 'asking':
+            return 'Waiting for the desktop to allow it';
+        case 'refused':
+            return 'The desktop did not allow the shortcut';
+        case 'unanswered':
+            return 'The desktop asked about the shortcut and got no answer';
+        case 'not-installed':
+            return 'The desktop refuses the shortcut because ZSA Helper is not installed';
+        case 'unavailable':
+            return 'This desktop does not offer shortcuts to apps';
     }
 }
 

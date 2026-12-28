@@ -384,4 +384,73 @@ describe('OverlayModel', () => {
             expect(states.at(-1)!.scene!.navigators).toEqual([{ side: 'right', active: false }]);
         });
     });
+
+    describe('pinned', () => {
+        it('shows the base layer, and every other at once', () => {
+            const { model, rest, hold, letGo, seen } = setup();
+            rest(0);
+            model.togglePin();
+            expect(seen()).toEqual(['Linux']);
+            hold(3);
+            expect(seen()).toEqual(['Symbols']);
+            letGo(0);
+            expect(seen()).toEqual(['Linux']);
+            vi.advanceTimersByTime(5000);
+            expect(seen()).toEqual([]);
+            model.togglePin();
+            expect(seen()).toEqual([null]);
+        });
+
+        it('leaves a held layer in sight when it is unpinned', () => {
+            const { model, rest, hold, letGo, seen } = setup();
+            rest(0);
+            model.togglePin();
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            seen();
+            model.togglePin();
+            expect(seen()).toEqual([]);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('hides without the keyboard, and shows again when it is back', () => {
+            const { model, status, rest, seen } = setup();
+            rest(0);
+            model.togglePin();
+            seen();
+            status({ device: 'searching', layer: null });
+            expect(seen()).toEqual([null]);
+            rest(1);
+            expect(seen()).toContain('macOS');
+        });
+
+        it('shows and tells nothing while the screen is locked', () => {
+            const { model, states, rest, press, release, hold, letGo, seen } = setup();
+            rest(0);
+            model.togglePin();
+            seen();
+            model.setScreenLocked(true);
+            expect(seen()).toEqual([null]);
+            const count = states.length;
+            press();
+            release();
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(states.length).toBe(count);
+            model.setScreenLocked(false);
+            expect(seen()).toEqual(['Linux']);
+        });
+
+        it('lights up the keys', () => {
+            const { model, states, rest, press } = setup();
+            rest(0);
+            model.togglePin();
+            press();
+            expect(states.at(-1)!.pressed).toEqual([LETTER_INDEX]);
+        });
+    });
 });

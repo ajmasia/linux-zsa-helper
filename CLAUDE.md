@@ -25,7 +25,7 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 ## Development
 
 - `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test`. `pnpm start` opens the app in the session.
-- `pnpm test:shell [folder]` checks the app and its overlay in headless GNOME Shells with a fake keyboard,
+- `pnpm test:shell [folder] [checks]` checks the app and its overlay in headless GNOME Shells with a fake keyboard,
   isolated from the session, and leaves screenshots in the folder. Use it before trying anything in a real session.
 - `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
   is tested with GJS (`tests-gjs/`).
@@ -34,6 +34,9 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - What the user can change is in `data/dev.ajmasia.ZsaHelper.gschema.xml`, which `pnpm build` compiles. Key presses
   only go to the overlay, as the places to light up, while it is visible: never save, log or send them elsewhere. Any X11 app can
   see the window of the overlay, and the switch of the light says so.
+- The global shortcut comes from the desktop portal, which only takes apps with a desktop file: from the code alone,
+  the window says that the app is not installed. GNOME 48 loses the keys changed in its settings until the next
+  login, so the app asks for a new shortcut to change them.
 - Layouts come from the public API of Oryx, without an account, and are saved in
   `~/.local/share/zsa-helper/layouts`. Tests never use the network.
 - Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or

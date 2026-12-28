@@ -29,6 +29,9 @@ export class OverlayModel {
     private shown: ActiveLayer | null = null;
     private scene: Scene | null = null;
     private visible = false;
+    /** Pinned by the user: it shows every layer, the base one included. */
+    private pinned = false;
+    private screenLocked = false;
     private lightKeys = true;
     private locks = NO_LOCKS;
     /** The lights told last, to tell only what changes. */
@@ -56,6 +59,17 @@ export class OverlayModel {
             this.baseLayer.reset();
         }
         this.update();
+    }
+
+    togglePin(): void {
+        this.pinned = !this.pinned;
+        this.refresh();
+    }
+
+    /** The password that unlocks the screen must not light up keys, which other X11 apps can see. */
+    setScreenLocked(locked: boolean): void {
+        this.screenLocked = locked;
+        this.refresh();
     }
 
     /** Whether pressed keys light up. */
@@ -131,8 +145,10 @@ export class OverlayModel {
     }
 
     private refresh(): void {
-        const { visible, leaving } = this.visibility;
         const active = this.activeLayer();
+        const pinned = this.pinned && active !== null;
+        const visible = !this.screenLocked && (pinned || this.visibility.visible);
+        const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
         const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.base !== shown.base);
         // While hidden or about to hide it keeps the last layer, so the base one never flashes.

@@ -6,5 +6,15 @@
       <summary>Light up pressed keys</summary>
       <description>Light up each key on the overlay while it is pressed.</description>
     </key>
+    <key name="shortcut-refused" type="b">
+      <default>false</default>
+      <summary>The shortcut was refused</summary>
+      <description>The user did not allow the global shortcut, so it is not asked for again on every start.</description>
+    </key>
+    <key name="shortcut-number" type="i">
+      <default>1</default>
+      <summary>Number of the shortcut</summary>
+      <description>It grows when the user chooses other keys, as the desktop only asks about shortcuts that it does not know.</description>
+    </key>
   </schema>
 </schemalist>
