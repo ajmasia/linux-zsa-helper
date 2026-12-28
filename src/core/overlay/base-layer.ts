@@ -15,7 +15,7 @@ export class BaseLayerTracker {
     /** A key that ends a one-shot layer has been pressed since the layer was turned on. */
     private layerUsed = false;
     /** Only the ones held right now, to know when there are none. */
-    private readonly pressed = new Set<string>();
+    readonly pressed = new Set<string>();
     private autoMouse: ReadonlySet<number> = new Set();
     private oneShot: ReadonlySet<number> = new Set();
 

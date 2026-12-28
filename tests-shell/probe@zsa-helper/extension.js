@@ -63,6 +63,30 @@ async function screenshot(name) {
     stream.close(null);
 }
 
+/** The colour of a point of the overlay, in the logical pixels of its drawing. */
+async function colorAt(x, y) {
+    const frame = overlay().get_frame_rect();
+    const [color] = await new Promise((resolve, reject) => {
+        const shot = new Shell.Screenshot();
+        shot.pick_color(frame.x + x, frame.y + y, (_source, result) => {
+            try {
+                resolve(shot.pick_color_finish(result).slice(-1));
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
+    return color;
+}
+const isBlue = ({ red, blue }) => blue > 200 && red < 120;
+const isGreen = ({ red, green, blue }) => green > 200 && red < 150 && blue < 190;
+
+/** Changes a setting of the app, as its switch does. */
+function set(key, value) {
+    const schemas = `${GLib.path_get_dirname(APP)}/../src/schemas`;
+    Gio.Subprocess.new(['gsettings', '--schemadir', schemas, 'set', APP_ID, key, value], Gio.SubprocessFlags.NONE).wait(null);
+}
+
 async function checkWindow() {
     GLib.file_set_contents(KEYBOARD, 'none');
     const app = launch();
@@ -209,6 +233,14 @@ async function checkOverlay() {
         check(`clicks go through to the ${name} window`, written(name, 'click') === clicks + 1);
     }
     await screenshot('overlay');
+
+    // The corners of the key that holds the layer, and the light of the one of Caps Lock.
+    const held = [18 + 5 * 56 + 10, 42 + 4.5 * 56 + 6];
+    check('the key that is down is lit', isBlue(await colorAt(...held)));
+    check('the light of Caps Lock is on', isGreen(await colorAt(18 + 42, 42 + 3.5 * 56 + 8)));
+    set('light-pressed-keys', 'false');
+    await wait(400);
+    check('its light can be switched off', !isBlue(await colorAt(...held)));
 
     targets.wayland.make_fullscreen();
     targets.wayland.activate(global.get_current_time());

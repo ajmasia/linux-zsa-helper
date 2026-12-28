@@ -1,5 +1,5 @@
 import { VOYAGER_KEYS } from '../geometry/voyager.js';
-import { resolveKeyLabel, type KeyLabel } from '../labels/resolve.js';
+import { resolveKeyLabel, type KeyLabel, type LockKind } from '../labels/resolve.js';
 import type { Layout, NavigatorSide } from '../layout/model.js';
 import { layerName } from '../status.js';
 
@@ -14,10 +14,18 @@ export interface Scene {
     navigators: { side: NavigatorSide; active: boolean }[];
 }
 
+/** Which locks of the desktop are on. */
+export type LockState = Readonly<Record<LockKind, boolean>>;
+
+export const NO_LOCKS: LockState = { caps: false, num: false };
+
 /** What the overlay process is told. The scene stays while it hides, so it fades out as it was. */
 export interface OverlayState {
     visible: boolean;
     scene: Scene | null;
+    /** The keys to light up, as places in `labels`. */
+    pressed: number[];
+    locks: LockState;
 }
 
 export function sceneFor(layout: Layout, layer: number, base: number): Scene {

@@ -18,5 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Holding a layer key shows an overlay with what every key does on that layer, with the labels of Oryx and
   the shape of the Voyager. It appears after 150 ms, hides 300 ms after letting go, never takes the focus,
   lets clicks through, and shows over full-screen apps and on every workspace. It needs XWayland.
+- Pressed keys light up on the overlay, which can be switched off in the window. The Navigator lights up while
+  its layer is on, and the keys of Caps Lock and Num Lock show a green light while they are on.
 - The base layer is the one the keyboard rests on, so a layout can have one for each system.
 - It goes on running when its window is closed. Opening it again shows the window, and *Quit* stops it.

@@ -31,6 +31,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
   is tested with GJS (`tests-gjs/`).
 - The overlay is a process of its own (`src/overlay/`), as it needs X11 and the window does not. The app
   decides what it shows and when (`src/core/overlay/`), and it only draws it.
+- What the user can change is in `data/dev.ajmasia.ZsaHelper.gschema.xml`, which `pnpm build` compiles. Key presses
+  only go to the overlay, as the places to light up, while it is visible: never save, log or send them elsewhere.
 - Layouts come from the public API of Oryx, without an account, and are saved in
   `~/.local/share/zsa-helper/layouts`. Tests never use the network.
 - Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or

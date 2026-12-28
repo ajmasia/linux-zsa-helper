@@ -4,7 +4,7 @@ import PangoCairo from 'gi://PangoCairo';
 import { navigatorRect } from '../core/geometry/navigator.js';
 import { VOYAGER_HEIGHT, VOYAGER_KEYS, VOYAGER_WIDTH } from '../core/geometry/voyager.js';
 import type { KeyLabel } from '../core/labels/resolve.js';
-import type { Scene } from '../core/overlay/scene.js';
+import type { OverlayState, Scene } from '../core/overlay/scene.js';
 
 /** Sizes in logical pixels, the same as the GNOME extension. */
 const KEY_SIZE = 50;
@@ -34,6 +34,11 @@ const INHERITED_TEXT: Color = [0xf4, 0xf4, 0xf6, 0.35];
 const SUB_TEXT: Color = [0xff, 0xff, 0xff, 0.5];
 const INHERITED_SUB_TEXT: Color = [0xff, 0xff, 0xff, 0.22];
 const NAVIGATOR_BORDER: Color = [0x4a, 0x4b, 0x53];
+const PRESSED_SUB_TEXT: Color = [0xff, 0xff, 0xff, 0.8];
+const WHITE: Color = [0xff, 0xff, 0xff];
+const LOCK_LIGHT: Color = [0x57, 0xe3, 0x89];
+const LOCK_LIGHT_SIZE = 6;
+const LOCK_LIGHT_INSET = 5;
 const ACTIVE: Color = [0x35, 0x84, 0xe4];
 const ACTIVE_BORDER: Color = [0x62, 0xa0, 0xea];
 
@@ -54,7 +59,10 @@ export const OVERLAY_SIZE = {
     height: VOYAGER_HEIGHT * UNIT - (UNIT - KEY_SIZE) + PADDING.top + HEADER_HEIGHT + PADDING.bottom,
 };
 
-export function drawScene(cr: Cairo.Context, scene: Scene, makeText: TextMaker): void {
+/** What is lit on the keys. */
+export type Lights = Pick<OverlayState, 'pressed' | 'locks'>;
+
+export function drawScene(cr: Cairo.Context, scene: Scene, { pressed, locks }: Lights, makeText: TextMaker): void {
     const { width, height } = OVERLAY_SIZE;
     roundedRect(cr, 0, 0, width, height, PANEL_RADIUS);
     fill(cr, PANEL);
@@ -66,7 +74,13 @@ export function drawScene(cr: Cairo.Context, scene: Scene, makeText: TextMaker):
     cr.translate(PADDING.side, PADDING.top + HEADER_HEIGHT);
     scene.labels.forEach((label, i) => {
         const { x, y } = VOYAGER_KEYS[i]!;
-        drawKey(cr, label, x * UNIT, y * UNIT, makeText);
+        drawKey(cr, label, x * UNIT, y * UNIT, pressed.includes(i), makeText);
+        if (label.lock && locks[label.lock]) {
+            const radius = LOCK_LIGHT_SIZE / 2;
+            cr.newSubPath();
+            cr.arc(x * UNIT + KEY_SIZE - LOCK_LIGHT_INSET - radius, y * UNIT + LOCK_LIGHT_INSET + radius, radius, 0, 2 * Math.PI);
+            fill(cr, LOCK_LIGHT);
+        }
     });
     for (const { side, active } of scene.navigators) {
         const rect = navigatorRect(side);
@@ -93,10 +107,10 @@ function drawHeader(cr: Cairo.Context, { title, color }: Scene, makeText: TextMa
     show(cr, text, x, PADDING.top, TITLE);
 }
 
-function drawKey(cr: Cairo.Context, label: KeyLabel, x: number, y: number, makeText: TextMaker): void {
+function drawKey(cr: Cairo.Context, label: KeyLabel, x: number, y: number, pressed: boolean, makeText: TextMaker): void {
     const { inherited, kind } = label;
     roundedRect(cr, x, y, KEY_SIZE, KEY_SIZE, KEY_RADIUS);
-    fill(cr, kind === 'empty' ? EMPTY_KEY : inherited ? INHERITED_KEY : kind === 'layer' ? LAYER_KEY : KEY);
+    fill(cr, pressed ? ACTIVE : kind === 'empty' ? EMPTY_KEY : inherited ? INHERITED_KEY : kind === 'layer' ? LAYER_KEY : KEY);
     if (label.main === '') {
         return;
     }
@@ -114,13 +128,13 @@ function drawKey(cr: Cairo.Context, label: KeyLabel, x: number, y: number, makeT
         const sub = makeText(breakable(label.sub));
         const height = fit(sub, SUB_FONT, false, room, room / 2);
         subHeight = height;
-        show(cr, sub, x + KEY_INSET, y + KEY_SIZE - KEY_INSET - height + 1, inherited ? INHERITED_SUB_TEXT : SUB_TEXT);
+        show(cr, sub, x + KEY_INSET, y + KEY_SIZE - KEY_INSET - height + 1, pressed ? PRESSED_SUB_TEXT : inherited ? INHERITED_SUB_TEXT : SUB_TEXT);
     }
 
     const main = makeText(breakable(label.main));
     const length = [...label.main].length;
     const height = fit(main, length <= 2 ? 17 : length <= 5 ? 12 : 10, true, room, room - subHeight);
-    show(cr, main, x + KEY_INSET, y + KEY_INSET + (room - subHeight - height) / 2, inherited ? INHERITED_TEXT : TEXT[kind]);
+    show(cr, main, x + KEY_INSET, y + KEY_INSET + (room - subHeight - height) / 2, pressed ? WHITE : inherited ? INHERITED_TEXT : TEXT[kind]);
 }
 
 /** Long shortcuts, such as `Ctrl+Super Q`, may break after each `+`. */

@@ -11,6 +11,11 @@ import { FakeEnvironment, report, VOYAGER } from '../tests-gjs/fake-keyboard.js'
 import { FakeApi, MemoryStore } from '../tests-gjs/fake-layouts.js';
 
 const file = GLib.getenv('ZSA_FAKE_KEYBOARD')!;
+// A keyboard with Caps Lock on.
+const lightsDir = GLib.dir_make_tmp('zsa-helper-leds-XXXXXX');
+GLib.mkdir_with_parents(`${lightsDir}/input1::capslock`, 0o700);
+GLib.file_set_contents(`${lightsDir}/input1::capslock/brightness`, '1\n');
+
 const environment = new FakeEnvironment();
 const api = new FakeApi();
 let state = '';
@@ -49,6 +54,7 @@ follow();
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, follow);
 
 const application = createApplication({
+    lightsDir,
     keyboard: { environment, timings: { retryDelaysMs: [100], hotplugSettleMs: 20 } },
     layouts: new LayoutService({ api, cache: new MemoryStore(), keymapp: async () => null }),
 });
