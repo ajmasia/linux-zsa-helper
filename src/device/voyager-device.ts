@@ -141,7 +141,7 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
                         name: device.name,
                         productId: device.productId,
                     });
-                    // Keep watching hotplug: fixing the rule and replugging recovers without a restart.
+                    // Hotplug tells when to look again: the rule was fixed, or the keyboard is gone.
                     return;
                 }
                 throw e;
@@ -190,6 +190,10 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         try {
             for (;;) {
                 const data = await connection.read(REPORT_SIZE, cancellable);
+                if (connection !== this.connection) {
+                    // Closing does not stop a read under way: it still delivers one report.
+                    return;
+                }
                 if (data.length === 0) {
                     throw new Error('end of stream');
                 }
@@ -263,7 +267,7 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         }
     }
 
-    /** A hidraw node appeared (plugging in, reflashing, udev rule fixed): try again soon. */
+    /** A hidraw node appeared, changed or went away (plugging, reflashing, udev rule fixed): look again soon. */
     private onHotplug(): void {
         if (this.state.status === 'connected' && !isVoyager(this.state.productId)) {
             // It may be a Voyager, which goes before the keyboard in use: look again.

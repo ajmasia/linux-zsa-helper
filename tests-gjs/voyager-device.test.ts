@@ -89,6 +89,58 @@ describe('VoyagerDevice', () => {
         device.stop();
     });
 
+    it('notices that a keyboard it may not open was unplugged', async () => {
+        const environment = new FakeEnvironment();
+        environment.denyPermission = true;
+        const { device, states } = setup(environment);
+        device.start();
+        await waitFor(() => states.includes('error'), 'permission error');
+        environment.device = null;
+        environment.hotplug?.();
+        await waitFor(() => device.currentState.status === 'searching', 'searching again');
+        device.stop();
+    });
+
+    it('ignores what a closed connection still delivers', async () => {
+        const environment = new FakeEnvironment();
+        environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969 };
+        const { device } = setup(environment);
+        const layers: number[] = [];
+        device.on('layer', layer => layers.push(layer));
+        device.start();
+        await waitFor(() => environment.connections.length === 1 && environment.last.idle, 'first connection');
+        environment.device = VOYAGER;
+        environment.hotplug?.();
+        await waitFor(() => environment.connections.length === 2 && environment.last.idle, 'second connection');
+        environment.connections[0]!.push(report(0x05, 0x03, 0xfe));
+        environment.connections[1]!.push(report(0x05, 0x01, 0xfe));
+        await waitFor(() => layers.includes(1), 'layer of the Voyager');
+        await sleep(20);
+        expect(layers).toEqual([1]);
+        device.stop();
+    });
+
+    it('connects again when pairing fails after resuming', async () => {
+        const { device, environment, states } = setup();
+        device.start();
+        await waitFor(() => environment.connections.length === 1 && environment.last.written.length === 3, 'handshake');
+        environment.last.failWrites = true;
+        environment.resume?.();
+        await waitFor(() => environment.connections.length === 2 && environment.last.written.length === 3, 'second connection');
+        expect(states).toEqual(['searching', 'connected', 'searching', 'connected']);
+        device.stop();
+    });
+
+    it('tries again when the first pairing fails', async () => {
+        const environment = new FakeEnvironment();
+        environment.brokenConnections = 1;
+        const { device } = setup(environment);
+        device.start();
+        await waitFor(() => environment.connections.length === 2 && environment.last.written.length === 3, 'second connection');
+        expect(environment.connections[0]!.closed).toBe(true);
+        device.stop();
+    });
+
     it('moves to a Voyager plugged in while another ZSA keyboard is in use', async () => {
         const environment = new FakeEnvironment();
         environment.device = { path: '/dev/hidraw1', name: 'ZSA Moonlander Mark I', productId: 0x1969 };

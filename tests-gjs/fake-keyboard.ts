@@ -16,6 +16,8 @@ const cancelledError = () => new Gio.IOErrorEnum({ code: Gio.IOErrorEnum.CANCELL
 export class FakeConnection implements HidConnection {
     written: Uint8Array[] = [];
     closed = false;
+    /** Makes writing fail, like a USB bus that is not back yet. */
+    failWrites = false;
     private queue: Uint8Array[] = [];
     private pending: { resolve: (data: Uint8Array) => void; reject: (e: unknown) => void } | null = null;
 
@@ -51,6 +53,9 @@ export class FakeConnection implements HidConnection {
     }
 
     async write(data: Uint8Array): Promise<number> {
+        if (this.failWrites) {
+            throw new Error('Broken pipe');
+        }
         this.written.push(data);
         return data.length;
     }
@@ -63,6 +68,8 @@ export class FakeConnection implements HidConnection {
 export class FakeEnvironment implements DeviceEnvironment {
     device: RawHidDevice | null = VOYAGER;
     denyPermission = false;
+    /** Makes the first writes of this many new connections fail. */
+    brokenConnections = 0;
     /** When set, open() waits for this promise before returning. */
     openGate: Promise<void> | null = null;
     connections: FakeConnection[] = [];
@@ -85,6 +92,7 @@ export class FakeEnvironment implements DeviceEnvironment {
             throw new PermissionDeniedError(path);
         }
         const connection = new FakeConnection();
+        connection.failWrites = this.brokenConnections-- > 0;
         this.connections.push(connection);
         return connection;
     }
