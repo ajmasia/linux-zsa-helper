@@ -14,7 +14,8 @@
     "types": [
       "@girs/gjs",
       "@girs/gjs/dom",
-      "@girs/adw-1/ambient"
+      "@girs/adw-1/ambient",
+      "@girs/soup-3.0/ambient"
     ]
   },
   "include": [

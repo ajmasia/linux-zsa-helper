@@ -23,8 +23,19 @@ describe('KeyboardMonitor', () => {
         await waitFor(() => monitor.status.firmware !== null, 'firmware');
         expect(monitor.status).toEqual({
             device: 'connected', deviceName: VOYAGER.name, devicePath: VOYAGER.path,
-            protocol: 5, firmware: 'aOa9o/nlzDl9', oryxFirmware: true, lastError: null,
+            protocol: 5, firmware: 'aOa9o/nlzDl9', oryxFirmware: true, layer: null, lastError: null,
         });
+        monitor.stop();
+    });
+
+    it('follows the active layer', async () => {
+        const { monitor, environment } = setup();
+        await waitFor(() => monitor.status.device === 'connected', 'connected');
+        environment.last.push(report(0x05, 0x02, 0xfe));
+        await waitFor(() => monitor.status.layer === 2, 'layer 2');
+        environment.device = null;
+        environment.last.unplug();
+        await waitFor(() => monitor.status.layer === null, 'no layer');
         monitor.stop();
     });
 

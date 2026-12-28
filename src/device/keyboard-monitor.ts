@@ -13,6 +13,7 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus }> {
         this.device.on('state', state => this.onState(state));
         this.device.on('protocol', protocol => this.update({ protocol }));
         this.device.on('firmware', ({ raw, layoutId }) => this.update({ firmware: raw, oryxFirmware: layoutId !== null }));
+        this.device.on('layer', layer => this.update({ layer }));
         this.device.on('warning', lastError => {
             console.warn(`[zsa-helper] ${lastError}`);
             this.update({ lastError });

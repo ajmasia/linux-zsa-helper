@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../src/core/status.js';
+import { describeStatus, INITIAL_STATUS, isVoyager, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
+import { realLayout } from './helpers.js';
 
 const connected: KeyboardStatus = {
     ...INITIAL_STATUS,
@@ -55,6 +56,42 @@ describe('describeStatus', () => {
 
     it('adds the last problem when there is one', () => {
         expect(describeStatus({ ...connected, lastError: 'boom' }).at(-1)).toEqual({ title: 'Last problem', value: 'boom', level: 'warning' });
+    });
+});
+
+describe('describeStatus with a layout', () => {
+    const layout = realLayout();
+    const loaded: LayoutStatus = { state: 'loaded', layout, source: 'oryx-api', refreshFailed: false };
+    const row = (title: string, status: LayoutStatus, keyboard = connected) => describeStatus(keyboard, status).find(r => r.title === title);
+
+    it('names the layout, its revision, its source and the active layer', () => {
+        expect(row('Layout', loaded)).toMatchObject({ value: 'Personal Settings (aOa9o/nlzDl9), from Oryx', level: 'ok' });
+        expect(row('Active layer', loaded, { ...connected, layer: 1 })).toMatchObject({ value: 'Nav', level: 'ok' });
+        expect(row('Active layer', loaded, { ...connected, layer: 9 })?.value).toBe('Layer 9');
+        expect(row('Active layer', loaded)?.level).toBe('pending');
+    });
+
+    it('says when the layout is out of date', () => {
+        const status = row('Layout', { ...loaded, source: 'stale-cache' }, { ...connected, firmware: 'aOa9o/newRev2' });
+        expect(status).toMatchObject({ value: expect.stringMatching(/out of date.*newRev2/), level: 'warning' });
+    });
+
+    it('says when it could not be downloaded again', () => {
+        const status = row('Layout', { ...loaded, source: 'cache', refreshFailed: true });
+        expect(status).toMatchObject({ value: expect.stringContaining('could not be reached'), level: 'warning' });
+    });
+
+    it('explains why there is no layout, and shows nothing of it without a keyboard', () => {
+        const failed: LayoutStatus = { state: 'failed', reasons: ['oryx-api: no network'] };
+        expect(row('Layout', failed)).toMatchObject({ value: expect.stringContaining('no network'), level: 'error' });
+        expect(row('Active layer', failed)).toBeUndefined();
+        expect(describeStatus({ ...INITIAL_STATUS, device: 'searching' }, loaded)).toHaveLength(1);
+    });
+
+    it('describes the Navigator', () => {
+        const navigators = [{ side: 'right', kind: 'trackpad', automouseLayer: 1 }, { side: 'left', kind: 'unknown' }] as const;
+        expect(row('Navigator', { ...loaded, layout: { ...layout, navigators: [...navigators] } })?.value).toBe('Trackpad (right), auto-mouse: Nav; Navigator (left)');
+        expect(row('Navigator', loaded)?.value).toBe('None');
     });
 });
 
