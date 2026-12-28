@@ -33,14 +33,14 @@ async function until(predicate, ms = 5000) {
 
 const windows = () => global.get_window_actors().map(actor => actor.meta_window).filter(w => w.title === 'ZSA Helper');
 
-function launch() {
+function launch(...args) {
     const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
     launcher.setenv('ZSA_FAKE_KEYBOARD', KEYBOARD, true);
     // What an earlier start wrote would be read again.
     GLib.unlink(`${OUT}/app.log`);
     launcher.set_stdout_file_path(`${OUT}/app.log`);
     launcher.set_stderr_file_path(`${OUT}/app.err`);
-    const app = launcher.spawnv(['gjs', '-m', APP]);
+    const app = launcher.spawnv(['gjs', '-m', APP, ...args]);
     app.running = true;
     app.wait_async(null, () => (app.running = false));
     return app;
@@ -389,6 +389,85 @@ async function checkShortcut() {
     target.force_exit();
 }
 
+async function checkPreferences() {
+    const { click, dialog } = shortcutTools();
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const app = launch('--background');
+    const question = await until(dialog, 10000);
+    await wait(700);
+    const frame = question.get_frame_rect();
+    await click(frame.x + 45, frame.y + 22);
+    check('started in the background, it shows no window', app.running && windows().length === 0);
+    const again = launch('--background');
+    await until(() => !again.running, 8000);
+    await wait(300);
+    check('nor does it when it is already running', !again.running && windows().length === 0);
+    launch();
+    check('opening it shows the window', await until(() => windows().length === 1, 8000));
+    for (const page of ['status', 'general', 'appearance']) {
+        GLib.file_set_contents(`${KEYBOARD}-page`, page);
+        await wait(700);
+        await screenshot(page);
+    }
+    windows()[0].delete(global.get_current_time());
+
+    const hold = async () => {
+        GLib.file_set_contents(KEYBOARD, 'hold');
+        const shown = await until(overlay, 1000);
+        await wait(400);
+        return shown;
+    };
+    const release = async () => {
+        GLib.file_set_contents(KEYBOARD, 'release');
+        await until(() => !overlay(), 2000);
+    };
+    const size = () => {
+        const { width, height } = overlay().get_frame_rect();
+        return [width, height];
+    };
+    const sized = scale => near(size()[0], OVERLAY_SIZE.width * scale) && near(size()[1], OVERLAY_SIZE.height * scale);
+    check('control: the overlay shows at its own size', await hold() && sized(1));
+    set('scale', '1.5');
+    await wait(500);
+    check('it changes its size at once', sized(1.5));
+    const { x, y, width, height } = overlay().get_frame_rect();
+    const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+    check('it stays at the bottom centre', near(x + width / 2, area.x + area.width / 2) && near(y + height, area.y + area.height - 48));
+    set('scale', '1.0');
+    await wait(500);
+
+    // Inside the panel, away from the keys.
+    const panel = async () => {
+        const { red, green, blue } = await colorAt(300, 20);
+        return `${red},${green},${blue}`;
+    };
+    const before = await panel();
+    set('opacity', '0.3');
+    await wait(500);
+    check('it changes its opacity at once', await panel() !== before);
+    set('opacity', '1.0');
+    await wait(500);
+    const opaque = await panel();
+    set('keys-only', 'true');
+    await wait(500);
+    check('it hides the panel at once', await panel() !== opaque);
+    await screenshot('keys-only');
+    await release();
+
+    set('quiet-layers', "{'aOa9o': [1]}");
+    await wait(300);
+    check('a quiet layer does not show the overlay', !await hold());
+    set('quiet-layers', '{}');
+    check('it shows once the layer is not quiet', await until(overlay, 2000));
+    await release();
+    set('show-on-hold', 'false');
+    await wait(300);
+    check('it can stop showing on its own', !await hold());
+    quit();
+    check('quitting ends the app', await until(() => !app.running));
+    app.force_exit();
+}
+
 async function checkRefusedShortcut() {
     const { click, dialog } = shortcutTools();
     const refused = 'The desktop did not allow the shortcut';
@@ -432,7 +511,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

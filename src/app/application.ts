@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw?version=1';
-import type GLib from 'gi://GLib';
+import GLib from 'gi://GLib';
 import { OverlayModel } from '../core/overlay/model.js';
+import type { OverlayState } from '../core/overlay/scene.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
 import { LockLights } from '../device/lock-lights.js';
@@ -9,10 +10,11 @@ import type { LayoutService } from '../layout/layout-service.js';
 import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
 import { glibScheduler } from '../lib/scheduler.js';
+import { Autostart } from './autostart.js';
 import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
-import { openSettings } from './settings.js';
-import { StatusWindow } from './status-window.js';
+import { PreferencesWindow } from './preferences-window.js';
+import { lookOf, openSettings, rulesOf } from './settings.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
 
@@ -34,15 +36,31 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     const layouts = new LayoutMonitor(service);
     const overlay = new OverlayProcess();
     const settings = openSettings();
+    const autostart = new Autostart(APP_ID);
+    let last: OverlayState | null = null;
     const locks = new LockLights(state => model.setLocks(state), lightsDir);
     const model = new OverlayModel(glibScheduler, state => {
-        overlay.show(state);
+        last = state;
+        overlay.show({ ...state, look: lookOf(settings) });
         locks.follow(state.visible);
     });
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
-    let window: StatusWindow | null = null;
+    let window: PreferencesWindow | null = null;
+    let background = false;
     const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status, shortcut.status);
 
+    application.add_main_option('background', 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, 'Start without showing the window', null);
+    application.connect('handle-local-options', (_application, options) => {
+        background = options.contains('background');
+        if (background) {
+            application.register(null);
+            if (application.isRemote) {
+                // It is running already: there is nothing to show.
+                return 0;
+            }
+        }
+        return -1;
+    });
     application.connect('startup', () => {
         application.hold();
         const quit = new Gio.SimpleAction({ name: 'quit' });
@@ -81,6 +99,15 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
                 layouts.retry();
             }
         });
+        const rules = () => model.setRules(rulesOf(settings));
+        for (const key of ['show-on-hold', 'show-delay', 'hide-delay', 'quiet-layers']) {
+            settings.connect(`changed::${key}`, rules);
+        }
+        rules();
+        for (const key of ['opacity', 'scale', 'keys-only']) {
+            settings.connect(`changed::${key}`, () => last && overlay.show({ ...last, look: lookOf(settings) }));
+        }
+        refreshAutostart(autostart);
         const lightKeys = () => model.setLightKeys(settings.get_boolean('light-pressed-keys'));
         settings.connect('changed::light-pressed-keys', lightKeys);
         lightKeys();
@@ -98,8 +125,13 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         shortcut.start(!settings.get_boolean('shortcut-refused'), settings.get_int('shortcut-number'));
     });
     application.connect('activate', () => {
+        if (background) {
+            // Only the start itself: opening it again shows the window.
+            background = false;
+            return;
+        }
         if (!window) {
-            window = new StatusWindow(application, settings);
+            window = new PreferencesWindow(application, settings, autostart);
             showStatus();
         }
         window.present();
@@ -113,6 +145,14 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         overlay.stop();
     });
     return application;
+}
+
+function refreshAutostart(autostart: Autostart): void {
+    try {
+        autostart.refresh();
+    } catch (e) {
+        console.warn(`[zsa-helper] the start at login could not be brought up to date: ${errorMessage(e)}`);
+    }
 }
 
 const SCREEN_SAVER = 'org.gnome.ScreenSaver';

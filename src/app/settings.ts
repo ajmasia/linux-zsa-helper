@@ -1,5 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import type { Rules } from '../core/overlay/model.js';
+import type { QuietLayers } from '../core/overlay/quiet-layers.js';
+import type { Look } from '../core/overlay/scene.js';
 
 export const SCHEMA_ID = 'dev.ajmasia.ZsaHelper';
 
@@ -17,4 +20,24 @@ export function openSettings(backend: Gio.SettingsBackend | null = null): Gio.Se
         throw new Error(`The settings schema ${SCHEMA_ID} is not installed`);
     }
     return Gio.Settings.new_full(schema, backend, null);
+}
+
+export function rulesOf(settings: Gio.Settings): Rules {
+    return {
+        showOnHold: settings.get_boolean('show-on-hold'),
+        delays: { showMs: settings.get_int('show-delay'), hideMs: settings.get_int('hide-delay') },
+        quietLayers: quietLayersOf(settings),
+    };
+}
+
+export function lookOf(settings: Gio.Settings): Look {
+    return { opacity: settings.get_double('opacity'), scale: settings.get_double('scale'), keysOnly: settings.get_boolean('keys-only') };
+}
+
+export function quietLayersOf(settings: Gio.Settings): QuietLayers {
+    return settings.get_value('quiet-layers').deepUnpack() as QuietLayers;
+}
+
+export function setQuietLayers(settings: Gio.Settings, quiet: Record<string, number[]>): void {
+    settings.set_value('quiet-layers', new GLib.Variant('a{sau}', quiet));
 }

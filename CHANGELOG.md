@@ -24,5 +24,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *Super + Alt + K* pins the overlay from any app, and unpins it. While pinned, it follows every layer, the base
   one included, so everything you type lights up. It hides while the screen is locked. The desktop asks to allow
   the shortcut the first time, and the window shows its keys and lets you choose others.
+- The window has the preferences: the delays of the overlay, whether it shows on its own, the layers that never
+  show it for each layout, its opacity and size, and showing only the keys, without the panel.
+- *Open at login* starts the app in the background. It is off by default.
 - The base layer is the one the keyboard rests on, so a layout can have one for each system.
 - It goes on running when its window is closed. Opening it again shows the window, and *Quit* stops it.

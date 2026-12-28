@@ -114,7 +114,7 @@ export function describeOverlay(status: OverlayStatus): StatusRow {
     const title = 'Overlay';
     switch (status) {
         case 'ready':
-            return { title, value: 'Shows while a layer is held', level: 'ok' };
+            return { title, value: 'Ready', level: 'ok' };
         case 'starting':
             return { title, value: 'Starting', level: 'pending' };
         case 'no-display':

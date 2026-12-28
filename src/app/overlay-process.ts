@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 import { Emitter } from '../core/emitter.js';
-import type { OverlayState } from '../core/overlay/scene.js';
+import type { OverlayMessage } from '../core/overlay/scene.js';
 import type { OverlayStatus } from '../core/status.js';
 import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
@@ -23,7 +23,7 @@ const DEFAULT_TIMINGS: OverlayTimings = { restartDelayMs: 1000, healthyMs: 60_00
 export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
     private current: OverlayStatus = 'starting';
     private process: Gio.Subprocess | null = null;
-    private state: OverlayState | null = null;
+    private state: OverlayMessage | null = null;
     /** Whether `state` still has to be written. */
     private pending = false;
     private writing = false;
@@ -58,7 +58,7 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
     }
 
     /** Only the last state matters: one that could not be written yet is replaced. */
-    show(state: OverlayState): void {
+    show(state: OverlayMessage): void {
         this.state = state;
         this.pending = true;
         void this.write();

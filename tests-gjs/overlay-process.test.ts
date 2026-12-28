@@ -1,10 +1,10 @@
 import GLib from 'gi://GLib';
 import { OverlayProcess } from '../src/app/overlay-process.js';
-import { NO_LOCKS, type OverlayState } from '../src/core/overlay/scene.js';
+import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage } from '../src/core/overlay/scene.js';
 import { findCookie } from '../src/overlay/x11.js';
 import { describe, expect, it, sleep, waitFor } from './harness.js';
 
-const state = (visible: boolean): OverlayState => ({ visible, scene: null, pressed: [], locks: NO_LOCKS });
+const state = (visible: boolean): OverlayMessage => ({ visible, scene: null, pressed: [], locks: NO_LOCKS, look: DEFAULT_LOOK });
 
 /** A process that writes down what it is told, after running `before`. */
 function fake(before = '') {

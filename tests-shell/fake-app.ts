@@ -77,8 +77,24 @@ function rows(widget: Gtk.Widget): string[] {
     return found;
 }
 
+/** Shows the page of the window whose name is in the file, if it is there. */
+const pageFile = `${file}-page`;
+function showPage(widget: Gtk.Widget, name: string): void {
+    if (widget instanceof Adw.ViewStack) {
+        widget.visibleChildName = name;
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        showPage(child, name);
+    }
+}
+
 let said = '';
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+    if (GLib.file_test(pageFile, GLib.FileTest.EXISTS)) {
+        const name = new TextDecoder().decode(GLib.file_get_contents(pageFile)[1]);
+        application.get_windows().forEach(window => showPage(window, name));
+        GLib.unlink(pageFile);
+    }
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {
         said = now;
