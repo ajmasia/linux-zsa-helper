@@ -1,0 +1,6 @@
+{
+  "uuid": "probe@zsa-helper",
+  "name": "ZSA Helper probe",
+  "description": "Checks the app from inside an isolated GNOME Shell. Never install it.",
+  "shell-version": ["48"]
+}
