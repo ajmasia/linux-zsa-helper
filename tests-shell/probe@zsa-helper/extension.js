@@ -1045,6 +1045,31 @@ async function checkFirstStart() {
     settings.force_exit();
 }
 
+/** The extension loses a change of the icon that comes while it reads the one before: the keyboard, and then its layer. */
+async function checkTrayStart() {
+    const icons = () => Object.values(Main.panel.statusArea).filter(area => area?._indicator?.id === APP_ID && area.visible);
+    Main.extensionManager.enableExtension('appindicatorsupport@rgcjonas.gmail.com');
+    await wait(1000);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    set('top-bar', 'layer');
+    const stuck = [];
+    for (const delay of [20, 30, 40, 50, 80, 150]) {
+        GLib.file_set_contents(KEYBOARD, 'none');
+        GLib.setenv('ZSA_FAKE_ANSWER_MS', String(delay), true);
+        const app = launch('--background');
+        await until(() => icons().length > 0, 5000);
+        await wait(500);
+        GLib.file_set_contents(KEYBOARD, 'voyager');
+        await wait(1300);
+        if (icons()[0]?._icon.width <= 24) {
+            stuck.push(delay);
+        }
+        quit();
+        await until(() => !app.running && icons().length === 0);
+    }
+    check(`it shows the layer whenever the keyboard tells it (stuck with ${stuck.join(', ') || 'none'} ms)`, stuck.length === 0);
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -1063,7 +1088,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

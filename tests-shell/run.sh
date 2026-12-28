@@ -28,7 +28,7 @@ run() {
         printf '[Desktop Entry]\nType=Application\nName=ZSA Helper\nExec=true\n' >"$box/data/applications/dev.ajmasia.ZsaHelper.desktop"
     fi
     ln -s "$here/probe@zsa-helper" "$box/data/gnome-shell/extensions/"
-    if [[ $1 == tray ]]; then
+    if [[ $1 == tray* ]]; then
         # The one of the computer, which the check switches on in its own shell.
         local id=appindicatorsupport@rgcjonas.gmail.com folder
         for folder in "$HOME/.local/share" /usr/share; do
@@ -63,6 +63,7 @@ checks=(
     "in-use-1 screen-in-use 1,1"
     "in-use-mixed screen-in-use 1.75,1"
     "tray tray 1,1"
+    "tray-start tray-start 1,1"
     "shortcut shortcut 1,1"
     "shortcut-refused shortcut-refused 1,1"
     "overlay-1 overlay 1,1"

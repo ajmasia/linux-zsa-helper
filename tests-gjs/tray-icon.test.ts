@@ -130,6 +130,22 @@ describe('TrayIcon', () => {
             expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
         }));
 
+    it('tells a change again a moment later, as the desktop may have lost it', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ connected: false }));
+            const told = () => desktop.signals.filter(([name]) => name === 'NewIcon').length;
+            desktop.signals.length = 0;
+            tray.show(view());
+            tray.show(view());
+            await waitFor(() => told() === 1, 'the change');
+            await waitFor(() => told() === 2, 'the same again');
+            desktop.signals.length = 0;
+            tray.show(view({ connected: false }));
+            tray.hide();
+            await new Promise(resolve => setTimeout(resolve, 700));
+            expect(told() <= 1).toBe(true);
+        }));
+
     it('shows the icon next to the layer, only when there is one to name', () =>
         withDesktop(async (desktop, tray) => {
             const width = async () => sizeOf((await desktop.read()).IconName as string)[0];

@@ -1,9 +1,11 @@
 import GLib from 'gi://GLib';
 import { Emitter } from '../core/emitter.js';
+import { Timer } from '../core/scheduler.js';
 import type { TrayStatus } from '../core/status.js';
 import type { MenuItem, TrayAction } from '../core/tray/menu.js';
 import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
+import { glibScheduler } from '../lib/scheduler.js';
 import { connectToSession } from '../lib/session-bus.js';
 import { DBusMenu } from './dbus-menu.js';
 import { LayerChips } from './layer-chip.js';
@@ -28,6 +30,9 @@ const INTERFACE = `<node><interface name="${ITEM}">
   <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
   <signal name="NewIcon"/>
 </interface></node>`;
+
+/** After the last change, and longer than the extension takes to read one. */
+const REPEAT_MS = 500;
 
 /** Next to the code when it runs without being installed. Installed, the desktop finds them by their name. */
 const LOCAL_ICONS = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]), '..', 'icons']);
@@ -58,6 +63,7 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
     private view: TrayView = { connected: false, problem: '', style: 'icon', layer: null, menu: [] };
     /** The file of the picture, while it shows the layer. */
     private picture: string | null = null;
+    private readonly repeat = new Timer(glibScheduler);
 
     constructor(
         private readonly appId: string,
@@ -90,12 +96,15 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
         }
         this.menu.show(view.menu);
         if (this.IconName !== icon || this.IconAccessibleDesc !== description) {
-            this.item.emit_signal('NewIcon', new GLib.Variant('()', []));
+            this.tellIcon();
+            // The extension loses a change that comes while it reads the one before, and would keep the old icon.
+            this.repeat.start(() => this.tellIcon(), REPEAT_MS);
         }
     }
 
     /** It goes away with its connection: the desktop takes away the icons of programs that end. */
     hide(): void {
+        this.repeat.cancel();
         if (this.watch) {
             Gio.bus_unwatch_name(this.watch);
             this.watch = 0;
@@ -108,6 +117,10 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
         this.picture = null;
         this.chips.clear();
         this.setStatus('hidden');
+    }
+
+    private tellIcon(): void {
+        this.item?.emit_signal('NewIcon', new GLib.Variant('()', []));
     }
 
     private draw(): void {
