@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 
 const PORTAL = 'org.freedesktop.portal.Desktop';
 const BACKEND = 'org.freedesktop.impl.portal.desktop.gnome';
+const DIALOG = 'org.gnome.Settings.GlobalShortcutsProvider';
 const PORTAL_PATH = '/org/freedesktop/portal/desktop';
 const SHORTCUTS = 'org.freedesktop.portal.GlobalShortcuts';
 const REGISTRY = 'org.freedesktop.host.portal.Registry';
@@ -38,6 +39,7 @@ export class FakePortal {
     private readonly connection: Gio.DBusConnection;
     private name = 0;
     private backend = 0;
+    private dialog = 0;
     private pending = '';
     private client = '';
 
@@ -79,7 +81,15 @@ export class FakePortal {
         this.backend = Gio.bus_own_name_on_connection(this.connection, BACKEND, Gio.BusNameOwnerFlags.NONE, null, null);
     }
 
-    /** The process that asks the user and holds the keys ends. The portal goes on, and gives up on its question. */
+    /** The process of the question ends, and with it the question. */
+    crashDialog(): void {
+        Gio.bus_unown_name(this.dialog);
+        this.dialog = 0;
+        this.respond(this.pending, 2, {});
+        this.pending = '';
+    }
+
+    /** The process that holds the keys ends. The portal goes on, and gives up on its question. */
     crashBackend(): void {
         Gio.bus_unown_name(this.backend);
         this.backend = 0;
@@ -149,6 +159,7 @@ export class FakePortal {
             this.asked.push({ id, description: text('description'), trigger: text('preferred_trigger') });
             if (this.accepts === null) {
                 this.pending = request;
+                this.dialog = Gio.bus_own_name_on_connection(this.connection, DIALOG, Gio.BusNameOwnerFlags.NONE, null, null);
                 return;
             }
             if (this.accepts) {

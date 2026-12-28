@@ -78,19 +78,36 @@ describe('GlobalShortcut', () => {
         down();
     });
 
-    it('does not take a question that ends without an answer as a refusal', async () => {
-        const { portal, shortcut, down, until } = setup({ accepts: null });
-        const states: string[] = [];
-        shortcut.on('status', ({ state }) => states.push(state));
+    for (const crash of ['crashBackend', 'crashDialog'] as const) {
+        it(`does not take a question that ends without an answer as a refusal (${crash})`, async () => {
+            const { portal, shortcut, down, until } = setup({ accepts: null });
+            const states: string[] = [];
+            shortcut.on('status', ({ state }) => states.push(state));
+            shortcut.start(true, 1);
+            await waitFor(() => portal.asked.length === 1, 'the question');
+            await sleep(30);
+            portal[crash]();
+            await until('unanswered');
+            await sleep(50);
+            expect([states.includes('refused'), portal.asked.length]).toEqual([false, 1]);
+            portal.accepts = false;
+            shortcut.ask();
+            await until('refused');
+            down();
+        });
+    }
+
+    it('shows the keys it had when a change ends without an answer', async () => {
+        const { portal, shortcut, down, until, activated } = setup();
         shortcut.start(true, 1);
-        await waitFor(() => portal.asked.length === 1, 'the question');
-        portal.crashBackend();
-        await until('unanswered');
-        await sleep(50);
-        expect([states.includes('refused'), portal.asked.length]).toEqual([false, 1]);
-        portal.accepts = true;
-        shortcut.ask();
         await until('ready');
+        portal.accepts = null;
+        shortcut.change();
+        await waitFor(() => portal.asked.length === 2, 'the question');
+        portal.crashBackend();
+        await until('ready');
+        portal.press('pin-1');
+        await waitFor(() => activated() === 1, 'the shortcut');
         down();
     });
 

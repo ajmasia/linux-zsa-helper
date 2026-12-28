@@ -5,8 +5,10 @@ import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
 
 const PORTAL = 'org.freedesktop.portal.Desktop';
-/** The process behind the portal in GNOME, which asks the user and holds the keys. */
+/** The process behind the portal in GNOME, which holds the keys. */
 const BACKEND = 'org.freedesktop.impl.portal.desktop.gnome';
+/** The one that asks the user. It goes on for a while after the answer. */
+const DIALOG = 'org.gnome.Settings.GlobalShortcutsProvider';
 const PORTAL_PATH = '/org/freedesktop/portal/desktop';
 const SHORTCUTS = 'org.freedesktop.portal.GlobalShortcuts';
 const REGISTRY = 'org.freedesktop.host.portal.Registry';
@@ -32,7 +34,8 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
     private current: ShortcutStatus = { state: 'asking' };
     private bus: Gio.DBusConnection | null = null;
     private watches: number[] = [];
-    private backendSeen = false;
+    /** The question lost the process that asked it, so its answer is not the one of the user. */
+    private interrupted = false;
     private session: string | null = null;
     /** The id of the shortcut in that session. */
     private bound = '';
@@ -71,13 +74,16 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
             this.onSignal(name, details.recursiveUnpack() as unknown[]),
         );
         const { bus } = this;
-        const watchBackend = Gio.bus_watch_name_on_connection(
-            bus,
-            BACKEND,
-            Gio.BusNameWatcherFlags.NONE,
-            () => (this.backendSeen = true),
-            () => this.onBackendGone(),
-        );
+        const watchEnd = (name: string, onEnd: () => void) => {
+            // It is also told at the start, when the process is not running yet.
+            let seen = false;
+            return Gio.bus_watch_name_on_connection(bus, name, Gio.BusNameWatcherFlags.NONE, () => (seen = true), () => {
+                if (seen) {
+                    seen = false;
+                    onEnd();
+                }
+            });
+        };
         const watchPortal = Gio.bus_watch_name_on_connection(
             bus,
             PORTAL,
@@ -95,7 +101,7 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
                 this.setStatus({ state: 'unavailable' });
             },
         );
-        this.watches = [watchBackend, watchPortal];
+        this.watches = [watchEnd(BACKEND, () => this.onBackendGone()), watchEnd(DIALOG, () => (this.interrupted = true)), watchPortal];
     }
 
     /** Asks for the shortcut, again if it was refused. */
@@ -120,17 +126,10 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
 
     /** The portal does not say it, and the keys are lost with it. */
     private onBackendGone(): void {
-        if (!this.backendSeen) {
-            // It had not started yet.
-            return;
-        }
-        this.backendSeen = false;
+        this.interrupted = true;
         if (this.current.state === 'ready') {
             // Asking the portal starts it again, and it remembers what the user said.
             this.ask();
-        } else if (this.current.state === 'asking') {
-            this.round++;
-            this.setStatus({ state: 'unanswered' });
         }
     }
 
@@ -140,6 +139,7 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
             return;
         }
         const round = ++this.round;
+        this.interrupted = false;
         this.setStatus({ state: 'asking' });
         work(bus)
             .then(status => {
@@ -181,7 +181,7 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
         );
         // GNOME 48 answers with an error code also when the user accepts: what counts is the shortcut.
         const status = this.find(bound.shortcuts as Shortcuts | undefined);
-        return status ?? { state: registered ? 'refused' : 'not-installed' };
+        return status ?? { state: !registered ? 'not-installed' : this.interrupted ? 'unanswered' : 'refused' };
     }
 
     private async closeSession(bus: Gio.DBusConnection): Promise<void> {
