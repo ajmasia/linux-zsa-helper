@@ -31,8 +31,11 @@ const INTERFACE = `<node><interface name="${ITEM}">
   <signal name="NewIcon"/>
 </interface></node>`;
 
-/** After the last change, and longer than the extension takes to read one. */
-const REPEAT_MS = 500;
+/**
+ * After the last change, each one from the one before. The first is longer than the extension takes to read an icon, and the
+ * others are for a desktop that is busy, as at login: it gets the change and the first one together, and may lose both.
+ */
+const REPEATS_MS = [500, 2000, 5000];
 
 /** Next to the code when it runs without being installed. Installed, the desktop finds them by their name. */
 const LOCAL_ICONS = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]), '..', 'icons']);
@@ -96,9 +99,8 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
         }
         this.menu.show(view.menu);
         if (this.IconName !== icon || this.IconAccessibleDesc !== description) {
-            this.tellIcon();
             // The extension loses a change that comes while it reads the one before, and would keep the old icon.
-            this.repeat.start(() => this.tellIcon(), REPEAT_MS);
+            this.tellIcon(REPEATS_MS);
         }
     }
 
@@ -119,8 +121,12 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
         this.setStatus('hidden');
     }
 
-    private tellIcon(): void {
+    private tellIcon([next, ...rest]: readonly number[]): void {
         this.item?.emit_signal('NewIcon', new GLib.Variant('()', []));
+        this.repeat.cancel();
+        if (next !== undefined) {
+            this.repeat.start(() => this.tellIcon(rest), next);
+        }
     }
 
     private draw(): void {

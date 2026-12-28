@@ -1052,22 +1052,44 @@ async function checkTrayStart() {
     await wait(1000);
     GLib.file_set_contents(KEYBOARD, 'voyager');
     set('top-bar', 'layer');
+    const width = () => icons()[0]?._icon.width ?? 0;
     const stuck = [];
-    for (const delay of [20, 30, 40, 50, 80, 150]) {
+    let missing = 0;
+    let stall = false;
+    const start = async (delay, limit, stalls = false) => {
         GLib.file_set_contents(KEYBOARD, 'none');
         GLib.setenv('ZSA_FAKE_ANSWER_MS', String(delay), true);
         const app = launch('--background');
-        await until(() => icons().length > 0, 5000);
-        await wait(500);
-        GLib.file_set_contents(KEYBOARD, 'voyager');
-        await wait(1300);
-        if (icons()[0]?._icon.width <= 24) {
-            stuck.push(delay);
+        if (!await until(() => width() > 0, 5000)) {
+            missing++;
         }
+        await wait(500);
+        stall = stalls;
+        GLib.file_set_contents(KEYBOARD, 'voyager');
+        const shown = await until(() => width() > 24, limit);
         quit();
         await until(() => !app.running && icons().length === 0);
+        return shown;
+    };
+    for (const delay of [20, 30, 40, 50, 80, 150]) {
+        if (!await start(delay, 1300)) {
+            stuck.push(delay);
+        }
     }
+    check('the icon shows in each start', missing === 0);
     check(`it shows the layer whenever the keyboard tells it (stuck with ${stuck.join(', ') || 'none'} ms)`, stuck.length === 0);
+    // A busy desktop, as at login, gets the change and the first repetition together, and loses both.
+    const notices = Gio.DBus.session.signal_subscribe(null, 'org.kde.StatusNotifierItem', 'NewIcon', null, null, Gio.DBusSignalFlags.NONE, () => {
+        if (stall) {
+            stall = false;
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 45, () => {
+                GLib.usleep(700 * 1000);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    });
+    check('and also when the desktop stops for a moment', await start(30, 5000, true) && !stall);
+    Gio.DBus.session.signal_unsubscribe(notices);
 }
 
 async function checkWithoutXWayland() {
