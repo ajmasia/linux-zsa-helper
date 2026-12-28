@@ -5,7 +5,7 @@ Maintainer: ajmasia <ajmasia@users.noreply.github.com>
 Installed-Size: @SIZE@
 Depends: gjs (>= 1.82), gir1.2-adw-1 (>= 1.7), gir1.2-gtk-4.0 (>= 4.18), gir1.2-soup-3.0, dconf-gsettings-backend | gsettings-backend, hicolor-icon-theme
 Recommends: xdg-desktop-portal-gnome, xwayland
-Suggests: sqlite3
+Suggests: gnome-shell-extension-appindicator, sqlite3
 Section: utils
 Priority: optional
 Homepage: https://github.com/ajmasia/linux-zsa-helper
