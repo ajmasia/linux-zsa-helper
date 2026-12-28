@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import { LayerChips } from '../src/app/layer-chip.js';
 import { TrayIcon, type TrayView } from '../src/app/tray-icon.js';
 import type { TrayStatus } from '../src/core/status.js';
 import { trayMenu, type MenuState, type TrayAction } from '../src/core/tray/menu.js';
@@ -12,7 +13,15 @@ const MENU = 'com.canonical.dbusmenu';
 const WATCHER_INTERFACE = `<node><interface name="${WATCHER}"><method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method></interface></node>`;
 
 const STATE: MenuState = { lines: ['ZSA Voyager connected'], pinned: false, shortcut: '', showOnHold: true, opacity: 0.9, scale: 1, canRefresh: true };
-const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, problem: '', layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
+const view = (change: Partial<TrayView> = {}, state: Partial<MenuState> = {}): TrayView => ({ connected: true, problem: '', style: 'icon', layer: null, menu: trayMenu({ ...STATE, ...state }), ...change });
+
+/** Where the pictures go, instead of the folder of the session. */
+const FOLDER = GLib.dir_make_tmp('zsa-helper-chips-XXXXXX');
+const exists = (file: string) => GLib.file_test(file, GLib.FileTest.EXISTS);
+const sizeOf = (file: string) => {
+    const [, width, height] = /<svg[^>]* width="([\d.]+)" height="([\d.]+)"/.exec(new TextDecoder().decode(GLib.file_get_contents(file)[1]))!;
+    return [Number(width), Number(height)] as const;
+};
 
 type Layout = [id: number, properties: Record<string, unknown>, children: Layout[]];
 
@@ -83,7 +92,7 @@ class FakeDesktop {
 
 async function withDesktop(body: (desktop: FakeDesktop, tray: TrayIcon, actions: TrayAction[], statuses: TrayStatus[]) => Promise<void>): Promise<void> {
     const desktop = new FakeDesktop();
-    const tray = new TrayIcon('dev.test', desktop.bus.connect);
+    const tray = new TrayIcon('dev.test', desktop.bus.connect, new LayerChips(FOLDER));
     const actions: TrayAction[] = [];
     const statuses: TrayStatus[] = [];
     tray.on('action', action => actions.push(action));
@@ -120,14 +129,70 @@ describe('TrayIcon', () => {
             expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
         }));
 
-    it('shows the name of the layer only when there is one', () =>
+    it('shows the icon next to the layer, only when there is one to name', () =>
         withDesktop(async (desktop, tray) => {
-            await shown(desktop, tray);
-            expect((await desktop.read()).XAyatanaLabel).toBe('');
-            tray.show(view({ layer: 'Nav' }));
-            await waitFor(() => desktop.signals.some(([name]) => name === 'XAyatanaNewLabel'), 'the name');
-            expect(desktop.signals.find(([name]) => name === 'XAyatanaNewLabel')![1]).toEqual(['Nav', '']);
-            expect((await desktop.read()).XAyatanaLabel).toBe('Nav');
+            const width = async () => sizeOf((await desktop.read()).IconName as string)[0];
+            await shown(desktop, tray, view({ style: 'icon-and-layer' }));
+            expect(await width()).toBe(24);
+            tray.show(view({ style: 'icon-and-layer', layer: 'Nav' }));
+            await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the name');
+            const both = await width();
+            tray.show(view({ style: 'layer', layer: 'Nav' }));
+            // The icon, and the gap between them.
+            expect(both - (await width())).toBe(20);
+        }));
+
+    it('shows the layer alone as a picture as wide as its name', () =>
+        withDesktop(async (desktop, tray) => {
+            const picture = async () => (await desktop.read()).IconName as string;
+            await shown(desktop, tray, view({ style: 'layer', layer: 'Navigation' }));
+            const long = await picture();
+            expect((await desktop.read()).IconAccessibleDesc).toBe('ZSA Helper, layer Navigation');
+            expect(sizeOf(long)[1]).toBe(16);
+            // Fonts whose strokes overlap would have specks.
+            expect(/evenodd/.test(new TextDecoder().decode(GLib.file_get_contents(long)[1]))).toBe(false);
+            tray.show(view({ style: 'layer', layer: 'Nav' }));
+            const short = await picture();
+            expect(short === long).toBe(false);
+            expect(sizeOf(long)[0]).toBeGreaterThan(sizeOf(short)[0]);
+            // Narrower ones would be drawn as a square icon.
+            tray.show(view({ style: 'layer', layer: 'A' }));
+            expect(sizeOf(await picture())[0]).toBe(24);
+            expect(exists(long)).toBe(false);
+            // Nothing new to draw.
+            const last = await picture();
+            tray.show(view({ style: 'layer', layer: 'A' }, { pinned: true }));
+            expect(await picture()).toBe(last);
+            // The icon, in the same shape.
+            tray.show(view({ style: 'layer', connected: false }));
+            expect(sizeOf(await picture())[0]).toBe(24);
+        }));
+
+    it('tells the desktop when a picture could not be drawn, and when it can again', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ style: 'layer', layer: 'Nav' }));
+            // A file in the place of the folder. Not its permissions, which root does not need.
+            const folder = `${FOLDER}/zsa-helper`;
+            GLib.rename(folder, `${folder}-away`);
+            GLib.file_set_contents(folder, '');
+            tray.show(view({ style: 'layer', layer: 'Sym' }));
+            expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
+            GLib.unlink(folder);
+            GLib.rename(`${folder}-away`, folder);
+            desktop.signals.length = 0;
+            tray.show(view({ style: 'layer', layer: 'Sym' }));
+            await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the picture');
+            expect(((await desktop.read()).IconName as string).endsWith('.svg')).toBe(true);
+        }));
+
+    it('starts afresh between the picture and the icon, and leaves no files', () =>
+        withDesktop(async (desktop, tray) => {
+            await shown(desktop, tray, view({ style: 'layer', layer: 'Nav' }));
+            const file = (await desktop.read()).IconName as string;
+            tray.show(view());
+            await waitFor(() => desktop.gone.length === 1 && tray.status === 'shown', 'the other icon');
+            expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
+            expect(exists(file)).toBe(false);
         }));
 
     it('waits for a desktop that shows icons, and tells it again if it starts again', () =>

@@ -41,7 +41,7 @@ export function placeOf(settings: Gio.Settings, connected: readonly ConnectedScr
 }
 
 /** What the top bar shows, in the order of its list. */
-export const TOP_BAR_STYLES = ['icon', 'icon-and-layer', 'hidden'] as const;
+export const TOP_BAR_STYLES = ['icon', 'layer', 'icon-and-layer', 'hidden'] as const;
 export type TopBarStyle = (typeof TOP_BAR_STYLES)[number];
 
 export function topBarOf(settings: Gio.Settings): TopBarStyle {

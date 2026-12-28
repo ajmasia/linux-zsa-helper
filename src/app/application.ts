@@ -72,7 +72,8 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             connected,
             // The last line is the one that tells what is wrong.
             problem: connected ? '' : lines.at(-1)!,
-            layer: style === 'icon-and-layer' ? layer.current : null,
+            style,
+            layer: style === 'icon' ? null : layer.current,
             menu: trayMenu({
                 lines,
                 pinned: model.pinned,

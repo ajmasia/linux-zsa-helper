@@ -637,7 +637,9 @@ async function checkTray() {
     };
     const icon = () => Object.values(Main.panel.statusArea).find(area => area?._indicator?.id === APP_ID && area.visible);
     const drawn = () => icon()?._indicator.icon.name;
-    const label = () => icon()?._indicator.label ?? '';
+    /** The layer it names, which is drawn and not written. */
+    const label = () => /, layer (.*)$/.exec(icon()?._indicator.accessibleName ?? '')?.[1] ?? '';
+    const picture = () => icon()?._icon;
     const choose = async style => {
         GLib.file_set_contents(`${KEYBOARD}-choose`, `Show\n${style}`);
         await wait(500);
@@ -667,7 +669,9 @@ async function checkTray() {
 
     await choose('Icon and active layer');
     const base = await until(label);
-    check(`it can show the name of the layer (${base})`, base);
+    check(`it can show the name of the layer (${base})`, base && await until(() => picture().width > 44 && drawn().endsWith('.svg')));
+    const both = picture().width;
+    await wait(500);
     await screenshot('layer');
     const names = new Set();
     const watching = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => (names.add(label()), GLib.SOURCE_CONTINUE));
@@ -728,7 +732,9 @@ async function checkTray() {
     check('the menu tells the new one', item('Opacity: 50 %'));
     const target = openTarget('wayland');
     const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
-    await wait(300);
+    // Using a window that is not on the screen yet ends the shell.
+    await until(() => other.get_compositor_private()?.mapped && other.get_frame_rect().width > 0);
+    await wait(700);
     const use = async () => {
         other.activate(global.get_current_time());
         await click(other.get_compositor_private());
@@ -751,6 +757,21 @@ async function checkTray() {
     await click(icon(), 2);
     check('and brings them to the front', await until(() => global.display.focus_window === windows()[0]));
     target.force_exit();
+
+    await choose('Active layer');
+    check('it can show the layer alone', await until(() => picture()?.width > 24 && picture().width === both - 20));
+    const narrow = picture()?.width;
+    await wait(700);
+    await screenshot('chip');
+    GLib.file_set_contents(KEYBOARD, 'none');
+    check('it turns into the dimmed icon without the keyboard', await until(() => picture().width === 24));
+    await wait(500);
+    await screenshot('chip-disconnected');
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    check('and back', await until(() => picture().width === narrow));
+    await choose('Icon');
+    check('the icon alone has its own width again', await until(() => drawn() === `${APP_ID}-symbolic` && picture().width === 16));
+    check('and there is only one', await until(() => Object.values(Main.panel.statusArea).filter(area => area?._indicator?.id === APP_ID).length === 1));
 
     await choose('Nothing');
     check('it can be hidden', await until(() => !icon()) && app.running);
