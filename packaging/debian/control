@@ -1,0 +1,17 @@
+Package: zsa-helper
+Version: @VERSION@
+Architecture: all
+Maintainer: ajmasia <ajmasia@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: gjs (>= 1.82), gir1.2-adw-1 (>= 1.7), gir1.2-gtk-4.0 (>= 4.18), gir1.2-soup-3.0, dconf-gsettings-backend | gsettings-backend, hicolor-icon-theme
+Recommends: xdg-desktop-portal-gnome, xwayland
+Suggests: sqlite3
+Section: utils
+Priority: optional
+Homepage: https://github.com/ajmasia/linux-zsa-helper
+Description: overlay with the active layer of a ZSA Voyager keyboard
+ Shows a floating keyboard while a layer key is held, with what every key does
+ on that layer, taken from the Oryx layout flashed on the keyboard. It never
+ takes the focus, and clicks go through it.
+ .
+ It needs GNOME 48 or later. It is not an official app of ZSA.
