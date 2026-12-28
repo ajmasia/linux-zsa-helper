@@ -78,7 +78,7 @@ export class PreferencesWindow {
         private readonly settings: Gio.Settings,
         private readonly autostart: Autostart,
         private readonly screens: Screens,
-        /** Whether what changes the overlay is on the screen, to show it meanwhile. */
+        /** Whether what changes the overlay is in use, to show it meanwhile. */
         onAppearance: (open: boolean) => void,
     ) {
         this.group.headerSuffix = new Gtk.Button({
@@ -116,8 +116,10 @@ export class PreferencesWindow {
             defaultHeight: 680,
             hideOnClose: true,
         });
-        const tell = () => onAppearance(this.window.visible && stack.visibleChildName === 'appearance');
+        // Not only on the screen: a minimized window counts as visible, and what is typed in other apps would light up.
+        const tell = () => onAppearance(this.window.visible && this.window.isActive && stack.visibleChildName === 'appearance');
         this.window.connect('notify::visible', tell);
+        this.window.connect('notify::is-active', tell);
         stack.connect('notify::visible-child-name', tell);
     }
 
@@ -209,12 +211,12 @@ export class PreferencesWindow {
     }
 
     private lookGroup(): Adw.PreferencesGroup {
-        const group = new Adw.PreferencesGroup({ title: 'Overlay', description: 'It stays on the screen while you change it, and never grows beyond the screen.' });
+        const group = new Adw.PreferencesGroup({ title: 'Overlay', description: 'It stays on the screen while this page is in use, and never grows beyond the screen.' });
         group.add(percentRow(this.settings, 'opacity', 'Opacity', 0.3, 1));
         group.add(percentRow(this.settings, 'scale', 'Size', 0.5, 2));
         group.add(this.switchRow('keys-only', 'Show keys only', 'Without the panel behind them'));
         group.add(this.switchRow('light-pressed-keys', 'Light up pressed keys',
-            'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, or this page is open, that is all you type, passwords too'));
+            'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, that is all you type, passwords too'));
         return group;
     }
 

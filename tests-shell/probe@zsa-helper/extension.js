@@ -433,7 +433,22 @@ async function checkPreferences() {
     await slide('Size', 0.7);
     check('the slider changes its size at once', near(overlay().get_frame_rect().width, OVERLAY_SIZE.width * 0.7));
     await slide('Size', 1);
-    windows()[0].delete(global.get_current_time());
+    const settings = windows()[0];
+    settings.minimize();
+    check('it goes when the window is minimized', await until(() => !overlay(), 2000));
+    settings.unminimize();
+    settings.activate(global.get_current_time());
+    check('and comes back with it', await until(overlay));
+    const target = openTarget('wayland');
+    const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    await until(() => other.get_compositor_private()?.mapped);
+    await wait(700);
+    other.activate(global.get_current_time());
+    check('it goes while another app is in use', await until(() => global.display.focus_window === other && !overlay(), 2000));
+    settings.activate(global.get_current_time());
+    await until(overlay);
+    target.force_exit();
+    settings.delete(global.get_current_time());
     check('and goes with the window', await until(() => !overlay()));
 
     const hold = async () => {

@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is open. The Quit
+- Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is in use. The Quit
   button only shows when the icon of the top bar is not there to quit the app.
 - An icon in the top bar, dimmed while the keyboard is not connected. Its menu tells the state of the keyboard and the active layer, pins the overlay, changes its
   opacity and size, opens the preferences and quits the app; a double click opens the preferences. It can also show the active layer, with the icon or alone, or be hidden. GNOME
