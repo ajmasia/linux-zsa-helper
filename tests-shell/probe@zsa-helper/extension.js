@@ -597,10 +597,9 @@ async function checkScreenInUse() {
         await until(() => !overlay(), 3000);
         await wait(100);
     };
-    const times = [];
     for (const screen of [0, 1, 1, 0, 1]) {
         await point(screen);
-        times.push(await hold());
+        await hold();
         check(`with the pointer on the screen ${screen}, it shows there`, isAt(screen, 'bottom', 'center'));
         await point(1 - screen);
         await wait(300);
@@ -619,19 +618,25 @@ async function checkScreenInUse() {
 
     set('screen', "{'connector': 'main screen'}");
     await wait(500);
-    const known = [];
-    for (let i = 0; i < 3; i++) {
-        known.push(await hold());
-        check('the main screen can be chosen', isAt(0, 'bottom', 'center'));
-        if (i === 2) {
-            set('screen', '{}');
-            await wait(700);
-            check('it goes to the one in use as soon as it is chosen', isAt(1, 'bottom', 'center'));
+    await hold();
+    check('the main screen can be chosen', isAt(0, 'bottom', 'center'));
+    set('screen', '{}');
+    await wait(700);
+    check('it goes to the one in use as soon as it is chosen', isAt(1, 'bottom', 'center'));
+    await release();
+
+    // In turns, as other programs may make the computer slower for a while.
+    const times = { known: [], inUse: [] };
+    for (let i = 0; i < 5; i++) {
+        for (const [kind, value] of [['known', "{'connector': 'main screen'}"], ['inUse', '{}']]) {
+            set('screen', value);
+            await wait(200);
+            times[kind].push(await hold());
+            await release();
         }
-        await release();
     }
-    const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-    check(`it is not late: ${times.join(', ')} ms, and ${known.join(', ')} ms on a screen that is known`, mean(times) - mean(known) < 60);
+    const middle = values => values.toSorted((a, b) => a - b)[2];
+    check(`it is not late: ${times.inUse.join(', ')} ms, and ${times.known.join(', ')} ms on a screen that is known`, middle(times.inUse) - middle(times.known) < 60);
 
     other.move_to_monitor(1);
     other.make_fullscreen();
