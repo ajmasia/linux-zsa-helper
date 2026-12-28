@@ -2,9 +2,9 @@ import { INITIAL_STATUS, type KeyboardStatus, type LayoutStatus } from '../src/c
 import { LayoutMonitor } from '../src/layout/layout-monitor.js';
 import { LayoutService } from '../src/layout/layout-service.js';
 import { FakeApi, fixture, MemoryStore } from './fake-layouts.js';
-import { describe, expect, it, waitFor } from './harness.js';
+import { describe, expect, it, sleep, waitFor } from './harness.js';
 
-function setup(result: 'ok' | 'fail' | 'hang' = 'ok') {
+function setup(result: FakeApi['result'] = 'ok') {
     const api = new FakeApi(result);
     const cache = new MemoryStore();
     const monitor = new LayoutMonitor(new LayoutService({ api, cache, keymapp: async () => null }));
@@ -69,6 +69,36 @@ describe('LayoutMonitor', () => {
         expect(revision(monitor.status)).toBe('newRev2 oryx-api');
         monitor.retry();
         expect(api.calls).toBe(2);
+    });
+
+    it('tries again when the network came back during a request that failed', async () => {
+        const { api, monitor, settled } = setup('held');
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await waitFor(() => api.calls === 1, 'the request that fails');
+        api.result = 'ok';
+        monitor.retry();
+        expect(monitor.status.state).toBe('loading');
+        api.failHeld();
+        await waitFor(() => monitor.status.state === 'loaded', 'the layout');
+        await settled();
+        expect(revision(monitor.status)).toBe('nlzDl9 oryx-api');
+    });
+
+    it('does not ask again when that request worked', async () => {
+        const { api, monitor, settled } = setup();
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        monitor.retry();
+        await settled();
+        await sleep(20);
+        expect(api.calls).toBe(1);
+    });
+
+    it('says when the layout could not be saved', async () => {
+        const { cache, monitor, settled } = setup();
+        cache.failWrites = true;
+        monitor.follow(flashed('aOa9o/nlzDl9'));
+        await settled();
+        expect(monitor.status.state === 'loaded' && monitor.status.notSaved).toBe('read-only file system');
     });
 
     it('keeps the layout in sight while refreshing, and says when that fails', async () => {

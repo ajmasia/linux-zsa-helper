@@ -9,6 +9,8 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
     /** Firmware the current status is about, e.g. `aOa9o/nlzDl9`. */
     private firmware: string | null = null;
     private request = 0;
+    /** The network came back during a request, which may have started without it. */
+    private retryAfterLoading = false;
 
     constructor(private readonly service = new LayoutService()) {
         super();
@@ -44,6 +46,10 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
     /** The network is back: tries again what could not be downloaded. */
     retry(): void {
         const { current } = this;
+        if (current.state === 'loading') {
+            this.retryAfterLoading = true;
+            return;
+        }
         // Keymapp's copy is the right revision, but it does not tell the Navigators.
         const fallback = current.state === 'loaded' && (current.refreshFailed || current.source === 'stale-cache' || current.source === 'keymapp');
         if (current.state === 'failed' || fallback) {
@@ -59,11 +65,12 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
     private async load(shown: Extract<LayoutStatus, { state: 'loading' }>['layout'], forceRefresh: boolean): Promise<void> {
         const [layoutId, revisionId] = this.firmware!.split('/') as [string, string];
         const request = ++this.request;
+        this.retryAfterLoading = false;
         this.setStatus({ state: 'loading', layout: shown });
         let status: LayoutStatus;
         try {
-            const { layout, source } = await this.service.get(layoutId, revisionId, { forceRefresh });
-            status = { state: 'loaded', layout, source, refreshFailed: forceRefresh && source !== 'oryx-api' };
+            const { layout, source, notSaved } = await this.service.get(layoutId, revisionId, { forceRefresh });
+            status = { state: 'loaded', layout, source, refreshFailed: forceRefresh && source !== 'oryx-api', notSaved };
         } catch (e) {
             if (isCancelled(e)) {
                 return;
@@ -72,6 +79,9 @@ export class LayoutMonitor extends Emitter<{ status: LayoutStatus }> {
         }
         if (request === this.request) {
             this.setStatus(status);
+            if (this.retryAfterLoading) {
+                this.retry();
+            }
         }
     }
 

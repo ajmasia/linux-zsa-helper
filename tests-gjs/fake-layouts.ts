@@ -21,12 +21,17 @@ export function fixture(revisionId = 'nlzDl9', withNavigatorField = true): unkno
 
 export class FakeApi implements RevisionFetcher {
     calls = 0;
-    constructor(public result: 'ok' | 'fail' | 'hang' = 'ok') {}
+    /** Ends the request in course with a failure, when `result` was `held`. */
+    failHeld: () => void = () => {};
+    constructor(public result: 'ok' | 'fail' | 'hang' | 'held' = 'ok') {}
 
     fetchRevision(_layoutId: string, revisionId: string, cancellable: Gio.Cancellable | null): Promise<unknown> {
         this.calls++;
         if (this.result === 'fail') {
             return Promise.reject(new Error('Could not connect'));
+        }
+        if (this.result === 'held') {
+            return new Promise((_resolve, reject) => (this.failHeld = () => reject(new Error('Timed out'))));
         }
         if (this.result === 'hang') {
             return new Promise((_resolve, reject) =>

@@ -12,6 +12,8 @@ export interface LayoutResult {
     source: LayoutSource;
     /** Why earlier sources failed; useful when `source` is `stale-cache`. */
     reasons: string[];
+    /** Why the downloaded layout could not be saved, if so. */
+    notSaved: string | null;
 }
 
 /** Downloads a revision; `OryxApiClient` in production. */
@@ -82,7 +84,11 @@ export class LayoutService {
                     reasons.push(`${source}: not found`);
                     return null;
                 }
-                return { layout: layoutFromOryxJson(json), source, reasons };
+                const layout = layoutFromOryxJson(json);
+                if (layout.layoutId !== layoutId || (layout.revisionId !== revisionId && source !== 'stale-cache')) {
+                    throw new Error(`it is another layout, ${layout.layoutId}/${layout.revisionId}`);
+                }
+                return { layout, source, reasons, notSaved: null };
             } catch (e) {
                 if (isCancelled(e)) {
                     throw e;
@@ -104,8 +110,7 @@ export class LayoutService {
             return fetched;
         });
         if (fromApi) {
-            await this.store(layoutId, revisionId, fetched, reasons);
-            return fromApi;
+            return { ...fromApi, notSaved: await this.store(layoutId, revisionId, fetched, cancellable) };
         }
         if (cached) {
             return cached;
@@ -138,14 +143,16 @@ export class LayoutService {
         this.api.destroy();
     }
 
-    private async store(layoutId: string, revisionId: string, json: unknown, reasons: string[]): Promise<void> {
+    /** Returns why it could not be saved, or null. A folder that cannot be written must not hide a layout we already have. */
+    private async store(layoutId: string, revisionId: string, json: unknown, cancellable: Gio.Cancellable): Promise<string | null> {
         try {
-            await this.cache.write(layoutId, revisionId, json, this.cancellable);
+            await this.cache.write(layoutId, revisionId, json, cancellable);
+            return null;
         } catch (e) {
-            // A read-only cache must not hide a layout we already have.
-            if (!isCancelled(e)) {
-                reasons.push(`cache write: ${errorMessage(e)}`);
+            if (isCancelled(e)) {
+                throw e;
             }
+            return errorMessage(e);
         }
     }
 }

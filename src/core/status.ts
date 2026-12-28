@@ -35,8 +35,8 @@ export type LayoutSource = 'cache' | 'oryx-api' | 'keymapp' | 'stale-cache';
 export type LayoutStatus =
     | { state: 'none' }
     | { state: 'loading'; layout: Layout | null }
-    /** `refreshFailed`: it was asked for again, and the copy at hand is still in use. */
-    | { state: 'loaded'; layout: Layout; source: LayoutSource; refreshFailed: boolean }
+    /** `refreshFailed`: it was asked for again, and the copy at hand is still in use. `notSaved`: why it was not. */
+    | { state: 'loaded'; layout: Layout; source: LayoutSource; refreshFailed: boolean; notSaved: string | null }
     | { state: 'failed'; reasons: string[] };
 
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'pending';
@@ -114,6 +114,8 @@ function describeLayout({ firmware, layer }: KeyboardStatus, status: LayoutStatu
             rows.push({ title, value: `${name}, out of date: revision ${flashed} could not be downloaded`, level: 'warning' });
         } else if (status.refreshFailed) {
             rows.push({ title, value: `${name}, from ${SOURCES[status.source]}: Oryx could not be reached`, level: 'warning' });
+        } else if (status.notSaved !== null) {
+            rows.push({ title, value: `${name}, from ${SOURCES[status.source]}. It could not be saved: ${status.notSaved}`, level: 'warning' });
         } else {
             rows.push({ title, value: `${name}, from ${SOURCES[status.source]}`, level: 'ok' });
         }

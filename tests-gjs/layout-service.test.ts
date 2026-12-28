@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import { LayoutCache } from '../src/layout/cache.js';
+import { readFromKeymapp } from '../src/layout/keymapp-cache.js';
 import { LayoutService, LayoutUnavailableError } from '../src/layout/layout-service.js';
 import { FakeApi, fixture, MemoryStore } from './fake-layouts.js';
 import { describe, expect, it, sleep } from './harness.js';
@@ -64,7 +65,7 @@ describe('LayoutService', () => {
         const service = new LayoutService({ api: new FakeApi(), cache, keymapp: noKeymapp });
         const result = await service.get('aOa9o', 'nlzDl9');
         expect(result.source).toBe('oryx-api');
-        expect(result.reasons.some(r => r.includes('read-only'))).toBe(true);
+        expect(result.notSaved).toBe('read-only file system');
     });
 
     it('shows the last known revision when the flashed one cannot be loaded', async () => {
@@ -73,6 +74,11 @@ describe('LayoutService', () => {
         const service = new LayoutService({ api: new FakeApi('fail'), cache, keymapp: noKeymapp });
         const { layout, source } = await service.get('aOa9o', 'newRev2');
         expect([source, layout.revisionId]).toEqual(['stale-cache', 'oldRev1']);
+    });
+
+    it('refuses a layout other than the one it asked for', async () => {
+        const service = new LayoutService({ api: new FakeApi('fail'), cache: new MemoryStore(), keymapp: async () => fixture('another1') });
+        await expect(service.get('aOa9o', 'nlzDl9')).toReject(/another1/);
     });
 
     it('fails with every reason when nothing is available', async () => {
@@ -101,7 +107,40 @@ describe('LayoutService', () => {
     });
 });
 
+describe('readFromKeymapp', () => {
+    it('is not affected by the settings of sqlite3 of the user', async () => {
+        const home = GLib.dir_make_tmp('zsa-helper-home-XXXXXX');
+        const db = `${home}/keymapp.sqlite3`;
+        const sql = `CREATE TABLE revision (revisionId TEXT, data TEXT); INSERT INTO revision VALUES ('nlzDl9', '{"ok":true}');`;
+        Gio.Subprocess.new(['sqlite3', '-init', '/dev/null', db, sql], Gio.SubprocessFlags.NONE).wait(null);
+        // sqlite3 takes the home folder from the system, not from HOME, but its settings also from here.
+        GLib.mkdir_with_parents(`${home}/sqlite3`, 0o700);
+        GLib.file_set_contents(`${home}/sqlite3/sqliterc`, '.headers on\n.mode column\n');
+        const before = GLib.getenv('XDG_CONFIG_HOME');
+        GLib.setenv('XDG_CONFIG_HOME', home, true);
+        try {
+            expect(await readFromKeymapp('nlzDl9', null, db)).toEqual({ ok: true });
+            expect(await readFromKeymapp('missing1', null, db)).toBe(null);
+        } finally {
+            if (before === null) {
+                GLib.unsetenv('XDG_CONFIG_HOME');
+            } else {
+                GLib.setenv('XDG_CONFIG_HOME', before, true);
+            }
+        }
+    });
+});
+
 describe('LayoutCache', () => {
+    it('skips a damaged copy when it looks for an older revision', async () => {
+        const dir = GLib.dir_make_tmp('zsa-helper-cache-XXXXXX');
+        const cache = new LayoutCache(dir);
+        await cache.write('aOa9o', 'first1', fixture('first1'), null);
+        await sleep(1100); // modification times have one-second resolution on some file systems
+        GLib.file_set_contents(`${dir}/aOa9o-second2.json`, '{"layout":');
+        expect((await cache.latestFor('aOa9o', 'current', null))?.revisionId).toBe('first1');
+    });
+
     it('finds the most recent other revision of a layout', async () => {
         const dir = GLib.dir_make_tmp('zsa-helper-cache-XXXXXX');
         const cache = new LayoutCache(dir);
