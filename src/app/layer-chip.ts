@@ -12,12 +12,14 @@ const MIN_WIDTH = HEIGHT * 1.5;
 const TEXT_SIZE = 11;
 const PADDING = 6;
 const RADIUS = 4;
+/** Between the icon and the chip. */
+const GAP = 4;
 /** The side of the drawing of the icon, as in `data/icons`. */
 const ICON_SIDE = 18;
 
 /**
- * The pictures for the top bar of the active layer alone: a filled chip with its name cut out, as in
- * the macOS app. The desktop does not colour pictures, so they have the white of its other icons.
+ * The pictures of the active layer for the top bar: a filled chip with its name cut out, alone or next
+ * to the icon, as in the macOS app. The desktop does not colour pictures, so they have the white of its other icons.
  */
 export class LayerChips {
     private readonly folder: string;
@@ -28,18 +30,26 @@ export class LayerChips {
         this.folder = GLib.build_filenamev([parent, 'zsa-helper']);
     }
 
-    /** Draws the name of the layer, or the icon without one, and gives its file. Each has its own, also after starting again, as the desktop only reads new ones. */
-    draw(layer: string | null, connected: boolean): string {
+    /**
+     * Draws the name of the layer, next to the icon or alone, or the icon without one, and gives its file.
+     * Each has its own, also after starting again, as the desktop only reads new ones.
+     */
+    draw(layer: string | null, { withIcon, connected }: { withIcon: boolean; connected: boolean }): string {
         GLib.mkdir_with_parents(this.folder, 0o700);
         const file = `${this.folder}/top-bar-${GLib.get_monotonic_time()}.svg`;
         this.files.push(file);
         if (layer === null) {
-            write(file, MIN_WIDTH, cr => drawIcon(cr, connected ? 1 : 0.4));
+            write(file, MIN_WIDTH, cr => drawIcon(cr, (MIN_WIDTH - HEIGHT) / 2, connected ? 1 : 0.4));
         } else {
             const text = nameText(layer);
-            const [width, height] = text.get_pixel_size();
-            const whole = Math.max(MIN_WIDTH, width + 2 * PADDING);
-            write(file, whole, cr => drawChip(cr, text, whole, (whole - width) / 2, (HEIGHT - height) / 2));
+            const left = withIcon ? HEIGHT + GAP : 0;
+            const chip = Math.max(MIN_WIDTH, text.get_pixel_size()[0] + 2 * PADDING);
+            write(file, left + chip, cr => {
+                if (withIcon) {
+                    drawIcon(cr, 0, 1);
+                }
+                drawChip(cr, text, left, chip);
+            });
         }
         // The desktop may still be reading the one before.
         while (this.files.length > 2) {
@@ -77,18 +87,26 @@ function nameText(name: string): Pango.Layout {
 }
 
 /** The name is a hole of the chip, so it has the colour of the bar. */
-function drawChip(cr: Cairo.Context, text: Pango.Layout, width: number, x: number, y: number): void {
-    roundedRectangle(cr, 0, 0, width, HEIGHT, RADIUS);
-    cr.moveTo(x, y);
-    PangoCairo.layout_path(cr, text);
-    cr.setFillRule(Cairo.FillRule.EVEN_ODD);
+function drawChip(cr: Cairo.Context, text: Pango.Layout, left: number, width: number): void {
+    const [textWidth, textHeight] = text.get_pixel_size();
+    cr.pushGroup();
+    cr.setSourceRGB(1, 1, 1);
+    roundedRectangle(cr, left, 0, width, HEIGHT, RADIUS);
     cr.fill();
+    // Not as a path with holes: the strokes of some fonts overlap, and would leave specks.
+    cr.setOperator(Cairo.Operator.DEST_OUT);
+    cr.moveTo(left + (width - textWidth) / 2, (HEIGHT - textHeight) / 2);
+    PangoCairo.show_layout(cr, text);
+    cr.popGroupToSource();
+    cr.setOperator(Cairo.Operator.OVER);
+    cr.paint();
 }
 
-/** The same drawing as `data/icons`, in the middle. */
-function drawIcon(cr: Cairo.Context, opacity: number): void {
+/** The same drawing as `data/icons`. */
+function drawIcon(cr: Cairo.Context, left: number, opacity: number): void {
+    cr.save();
     cr.setSourceRGBA(1, 1, 1, opacity);
-    cr.translate((MIN_WIDTH - HEIGHT) / 2, 0);
+    cr.translate(left, 0);
     cr.scale(HEIGHT / ICON_SIDE, HEIGHT / ICON_SIDE);
     [1.8, 0.6, 0, 1.2].forEach((stagger, column) => {
         for (let row = 0; row < 3; row++) {
@@ -99,6 +117,7 @@ function drawIcon(cr: Cairo.Context, opacity: number): void {
     cr.rotate((14 * Math.PI) / 180);
     roundedRectangle(cr, -2.5, -1.5, 5, 3, 0.9);
     cr.fill();
+    cr.restore();
 }
 
 function roundedRectangle(cr: Cairo.Context, x: number, y: number, width: number, height: number, radius: number): void {

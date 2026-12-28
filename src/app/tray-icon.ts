@@ -25,11 +25,8 @@ const INTERFACE = `<node><interface name="${ITEM}">
   <property name="IconAccessibleDesc" type="s" access="read"/>
   <property name="Menu" type="o" access="read"/>
   <property name="ItemIsMenu" type="b" access="read"/>
-  <property name="XAyatanaLabel" type="s" access="read"/>
-  <property name="XAyatanaLabelGuide" type="s" access="read"/>
   <method name="Activate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
   <signal name="NewIcon"/>
-  <signal name="XAyatanaNewLabel"><arg name="label" type="s"/><arg name="guide" type="s"/></signal>
 </interface></node>`;
 
 /** Next to the code when it runs without being installed. Installed, the desktop finds them by their name. */
@@ -59,7 +56,7 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
     private menu: DBusMenu | null = null;
     private watch = 0;
     private view: TrayView = { connected: false, problem: '', style: 'icon', layer: null, menu: [] };
-    /** The file of the picture, while it shows the layer alone. */
+    /** The file of the picture, while it shows the layer. */
     private picture: string | null = null;
 
     constructor(
@@ -75,14 +72,14 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
     }
 
     show(view: TrayView): void {
-        if ((view.style === 'layer') !== (this.view.style === 'layer')) {
+        if ((view.style === 'icon') !== (this.view.style === 'icon')) {
             // The extension keeps the width of a picture for the icon that comes after it: a new one starts afresh.
             this.hide();
         }
-        const { view: before } = this;
+        const { view: before, IconName: icon, IconAccessibleDesc: description } = this;
         this.view = view;
-        const changed = view.connected !== before.connected || view.layer !== before.layer;
-        if (view.style === 'layer' && (changed || this.picture === null)) {
+        const changed = view.connected !== before.connected || view.layer !== before.layer || view.style !== before.style;
+        if (view.style !== 'icon' && (changed || this.picture === null)) {
             this.draw();
         }
         if (this.current === 'hidden') {
@@ -92,12 +89,8 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
             return;
         }
         this.menu.show(view.menu);
-        if (changed || view.problem !== before.problem) {
-            // Also for its description, which names the layer.
+        if (this.IconName !== icon || this.IconAccessibleDesc !== description) {
             this.item.emit_signal('NewIcon', new GLib.Variant('()', []));
-        }
-        if (this.XAyatanaLabel !== labelOf(before)) {
-            this.item.emit_signal('XAyatanaNewLabel', new GLib.Variant('(ss)', [this.XAyatanaLabel, '']));
         }
     }
 
@@ -119,7 +112,8 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
 
     private draw(): void {
         try {
-            this.picture = this.chips.draw(this.view.layer, this.view.connected);
+            const { style, layer, connected } = this.view;
+            this.picture = this.chips.draw(layer, { withIcon: style === 'icon-and-layer', connected });
         } catch (e) {
             console.warn(`[zsa-helper] the layer could not be drawn for the top bar: ${errorMessage(e)}`);
             this.picture = null;
@@ -210,21 +204,8 @@ export class TrayIcon extends Emitter<{ status: TrayStatus; action: TrayAction }
         return false;
     }
 
-    get XAyatanaLabel(): string {
-        return labelOf(this.view);
-    }
-
-    get XAyatanaLabelGuide(): string {
-        return '';
-    }
-
     /** GNOME calls it with a double click, as one click opens the menu. */
     Activate(): void {
         this.emit('action', { type: 'preferences' });
     }
-}
-
-/** The name next to the icon. */
-function labelOf({ style, layer }: TrayView): string {
-    return style === 'icon-and-layer' ? (layer ?? '') : '';
 }

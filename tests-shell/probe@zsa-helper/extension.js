@@ -637,7 +637,9 @@ async function checkTray() {
     };
     const icon = () => Object.values(Main.panel.statusArea).find(area => area?._indicator?.id === APP_ID && area.visible);
     const drawn = () => icon()?._indicator.icon.name;
-    const label = () => icon()?._indicator.label ?? '';
+    /** The layer it names, which is drawn and not written. */
+    const label = () => /, layer (.*)$/.exec(icon()?._indicator.accessibleName ?? '')?.[1] ?? '';
+    const picture = () => icon()?._icon;
     const choose = async style => {
         GLib.file_set_contents(`${KEYBOARD}-choose`, `Show\n${style}`);
         await wait(500);
@@ -667,7 +669,9 @@ async function checkTray() {
 
     await choose('Icon and active layer');
     const base = await until(label);
-    check(`it can show the name of the layer (${base})`, base);
+    check(`it can show the name of the layer (${base})`, base && await until(() => picture().width > 44 && drawn().endsWith('.svg')));
+    const both = picture().width;
+    await wait(500);
     await screenshot('layer');
     const names = new Set();
     const watching = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => (names.add(label()), GLib.SOURCE_CONTINUE));
@@ -755,8 +759,7 @@ async function checkTray() {
     target.force_exit();
 
     await choose('Active layer');
-    const picture = () => icon()?._icon;
-    check('it can show the layer alone', await until(() => picture()?.width > 24 && label() === '' && drawn()?.endsWith('.svg')));
+    check('it can show the layer alone', await until(() => picture()?.width > 24 && picture().width === both - 20));
     const narrow = picture()?.width;
     await wait(700);
     await screenshot('chip');
