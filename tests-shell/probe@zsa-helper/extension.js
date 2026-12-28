@@ -1095,6 +1095,60 @@ async function checkTrayStart() {
     Gio.DBus.session.signal_unsubscribe(notices);
 }
 
+/** Without power, the keyboard forgets the layer it rests on. */
+async function checkBaseLayer() {
+    const asked = () => written('app', 'Asked for the layer 4');
+    const plugAgain = async () => {
+        const gone = written('app', 'Keyboard: Not connected; waiting for it');
+        GLib.file_set_contents(KEYBOARD, 'none');
+        await until(() => written('app', 'Keyboard: Not connected; waiting for it') > gone);
+        GLib.file_set_contents(KEYBOARD, 'voyager');
+    };
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    let app = launch();
+    await until(() => written('app', 'Base layer: Main') > 0, 10000);
+    GLib.file_set_contents(KEYBOARD, 'rest-last');
+    check('control: the keyboard rests on another layer', await until(() => written('app', 'Base layer: Sym+Num') > 0) && asked() === 0);
+    await plugAgain();
+    check('plugged in again, its layer is turned on', await until(() => asked() === 1));
+    let shown = false;
+    for (let i = 0; i < 20; i++) {
+        shown ||= Boolean(overlay());
+        await wait(50);
+    }
+    check('only once, and without showing the overlay', asked() === 1 && !shown);
+    quit();
+    await until(() => !app.running);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    app = launch();
+    check('it is remembered after quitting', await until(() => asked() === 1, 10000));
+    await wait(500);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'general');
+    GLib.file_set_contents(`${KEYBOARD}-switch`, 'Bring back the base layer');
+    await wait(700);
+    await screenshot('general');
+    await plugAgain();
+    await wait(1500);
+    check('switched off, the keyboard is left alone', asked() === 1);
+
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'layers');
+    GLib.file_set_contents(`${KEYBOARD}-choose`, 'Base layer\nNav');
+    check('with another base layer, the overlay shows on the one the keyboard rests on', !overlay() && await until(overlay));
+    check('and the window tells it', await until(() => written('app', 'Base layer: Nav') > 0));
+    GLib.file_set_contents(KEYBOARD, 'rest');
+    check('it hides on the chosen one', await until(() => !overlay(), 2000));
+    await screenshot('layers');
+    GLib.file_set_contents(`${KEYBOARD}-choose`, 'Base layer\nAutomatic');
+    await wait(500);
+    GLib.file_set_contents(KEYBOARD, 'rest-last');
+    await wait(1000);
+    check('and automatic, it follows the keyboard again', !overlay() && await until(() => written('app', 'Base layer: Sym+Num') > 0));
+    check('nothing of it asks the keyboard for a layer', asked() === 1);
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -1113,7 +1167,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

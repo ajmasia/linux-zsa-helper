@@ -26,9 +26,11 @@ export interface Rules {
     showOnHold: boolean;
     delays: Delays;
     quietLayers: QuietLayers;
+    /** The layers chosen as the base ones, by the id of their Oryx layout. Without one, it is where the keyboard rests. */
+    baseLayers: Readonly<Record<string, number>>;
 }
 
-export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {} };
+export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {}, baseLayers: {} };
 
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
@@ -66,14 +68,19 @@ export class OverlayModel {
         return this.pinnedByUser;
     }
 
-    /** The layer the keyboard rests on, or null without a layout. */
+    /** The base layer: the chosen one, or the one the keyboard rests on. Null without a layout. */
     get base(): number | null {
         return this.activeLayer()?.base ?? null;
     }
 
-    /** The same, but null until the keyboard has rested on a layer. */
-    get detectedBase(): number | null {
-        return this.layout && this.baseLayer.base;
+    /** The same, but null until it is known: chosen, or the keyboard has rested on a layer. */
+    get knownBase(): number | null {
+        return this.layout && (this.chosenBase(this.layout) ?? this.baseLayer.base);
+    }
+
+    /** The layer the keyboard was last seen resting on, whatever is chosen. Null until it does. */
+    get resting(): number | null {
+        return this.baseLayer.base;
     }
 
     setStatus(keyboard: KeyboardStatus, layout: LayoutStatus): void {
@@ -163,8 +170,14 @@ export class OverlayModel {
         if (!this.layout || !first) {
             return null;
         }
-        const base = this.baseLayer.base ?? first.index;
+        const base = this.chosenBase(this.layout) ?? this.baseLayer.base ?? first.index;
         return { layout: this.layout, layer: this.layer ?? base, base };
+    }
+
+    /** Another revision of the layout may not have that layer. */
+    private chosenBase({ layoutId, layers }: Layout): number | null {
+        const { baseLayers } = this.rules;
+        return Object.hasOwn(baseLayers, layoutId) && layers.some(({ index }) => index === baseLayers[layoutId]) ? baseLayers[layoutId]! : null;
     }
 
     /** The places of the keys held right now, in the order of `VOYAGER_KEYS`. */

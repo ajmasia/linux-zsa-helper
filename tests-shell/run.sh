@@ -20,8 +20,8 @@ run() {
     local box="$boxes/$1" out="$results/$1"
     mkdir -p "$out" "$box"/{home,config,cache,state} "$box/data/gnome-shell/extensions"
     mkdir -m 700 "$box/run"
-    # What an earlier run left would be counted again.
-    rm -f "$out"/*.{txt,log,err,png}
+    # What an earlier run left would be counted again, and its orders obeyed.
+    rm -f "$out"/*.{txt,log,err,png} "$out"/keyboard*
     if [[ $1 == shortcut* || $1 == preferences ]]; then
         # The desktop only takes shortcuts of apps with a desktop file, and opening at login needs one.
         mkdir -p "$box/data/applications"
@@ -58,6 +58,7 @@ checks=(
     "window window 1,1"
     "no-xwayland no-xwayland 1,1 --no-x11"
     "preferences preferences 1,1"
+    "base-layer base-layer 1,1"
     "screens screens 1,1"
     "first-start first-start 1,1"
     "in-use-1 screen-in-use 1,1"

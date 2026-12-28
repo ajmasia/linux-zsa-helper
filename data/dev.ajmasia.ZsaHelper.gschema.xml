@@ -23,6 +23,21 @@
       <summary>Quiet layers</summary>
       <description>For each Oryx layout, the layers that never show the overlay on their own. The shortcut still shows them.</description>
     </key>
+    <key name="base-layers" type="a{su}">
+      <default>{}</default>
+      <summary>Base layers</summary>
+      <description>For each Oryx layout, the layer on which the overlay hides. Without one, it is the layer the keyboard rests on. It does not change what the keyboard does.</description>
+    </key>
+    <key name="bring-back-base-layer" type="b">
+      <default>true</default>
+      <summary>Bring back the base layer</summary>
+      <description>When the keyboard connects again on its first layer, turn on the one it rested on. Nothing is saved on the keyboard.</description>
+    </key>
+    <key name="resting-layers" type="a{s(us)}">
+      <default>{}</default>
+      <summary>Last base layers</summary>
+      <description>For each Oryx layout, the number and the name of the layer the keyboard rested on last, to turn it on again.</description>
+    </key>
     <key name="opacity" type="d">
       <range min="0.3" max="1.0"/>
       <default>0.92</default>

@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The base layer comes back when the keyboard is plugged in again. Without power, the keyboard forgets it and starts on the first one. Nothing is saved on the
+  keyboard, and it can be switched off. It needs recent firmware, which says its layer on connecting.
+- The base layer of the overlay, the one on which it hides, can be chosen for each layout. By default, it is the one the keyboard rests on.
 - The overlay shows on the screen in use, the one where the pointer is when it appears. The main screen, or always the same one, can still be chosen.
 - A button to go back to the default position and screen of the overlay. Status also tells the base layer and the version of the app.
 - Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is in use. The Quit

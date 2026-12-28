@@ -501,12 +501,48 @@ describe('OverlayModel', () => {
         const detected = (layer: number | null) => {
             model.setStatus({ ...INITIAL_STATUS, device: 'connected', layer }, layout);
             vi.advanceTimersByTime(100);
-            return model.detectedBase;
+            return model.knownBase;
         };
         expect(detected(null)).toBeNull();
         expect(detected(2)).toBeNull();
         expect(model.base).toBe(0);
         expect(detected(1)).toBe(1);
+    });
+
+    describe('with a base layer chosen', () => {
+        const chosen = (layer: number, layoutId = 'test1') => ({ ...DEFAULT_RULES, baseLayers: { [layoutId]: layer } });
+
+        it('hides on it, and shows the others, even the one the keyboard rests on', () => {
+            const { model, rest, seen } = setup();
+            model.setRules(chosen(1));
+            rest(1);
+            expect(seen()).toEqual([]);
+            rest(0);
+            expect(seen()).toEqual(['Linux']);
+            rest(1);
+            expect(seen()).toEqual([null]);
+            expect([model.base, model.knownBase, model.resting]).toEqual([1, 1, 1]);
+            rest(2);
+            expect([model.base, model.knownBase, model.resting]).toEqual([1, 1, 2]);
+        });
+
+        it('follows the change at once', () => {
+            const { model, rest, seen } = setup();
+            rest(2);
+            model.setRules(chosen(0));
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual(['Practice']);
+            model.setRules(DEFAULT_RULES);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([null]);
+        });
+
+        it.each([['of another layout', chosen(1, 'other')], ['that is no longer there', chosen(9)]])('ignores one %s', (_name, rules) => {
+            const { model, rest } = setup();
+            model.setRules(rules);
+            rest(2);
+            expect(model.base).toBe(2);
+        });
     });
 
     describe('with the rules of the user', () => {
