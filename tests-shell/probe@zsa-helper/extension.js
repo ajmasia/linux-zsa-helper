@@ -666,6 +666,31 @@ async function checkScreenInUse() {
     quit();
     check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
+
+    // Without the app, whose delays leave no time to come back while it fades out.
+    const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE });
+    launcher.setenv('GDK_BACKEND', 'x11', true);
+    const alone = launcher.spawnv(['gjs', '-m', `${GLib.path_get_dirname(APP)}/../src/overlay/main.js`]);
+    const show = visible => alone.get_stdin_pipe().write_all(new TextEncoder().encode(`${JSON.stringify({
+        visible, scene: null, pressed: [], locks: {}, look: { opacity: 1, scale: 1, keysOnly: false }, place: { position: 'bottom-center', inUse: true, connector: null },
+    })}\n`), null);
+    show(true);
+    await until(overlay);
+    await wait(500);
+    await point(1);
+    show(false);
+    await wait(40);
+    const fading = overlay();
+    show(true);
+    await wait(500);
+    check('coming back while it fades out, it stays on its screen', fading && overlay() === fading && isAt(0, 'bottom', 'center'));
+    show(false);
+    await until(() => !overlay());
+    show(true);
+    await until(overlay);
+    await wait(500);
+    check('and goes to the one in use once it has gone', isAt(1, 'bottom', 'center'));
+    alone.force_exit();
     target.force_exit();
     settings.force_exit();
 }
