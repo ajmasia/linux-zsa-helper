@@ -26,7 +26,9 @@ describe('screensFrom', () => {
 
 describe('connectorFor', () => {
     it('is the one of the main screen unless another one is chosen', () => {
-        expect(connectorFor(null, connected)).toBe('DP-5');
+        expect(connectorFor('main', connected)).toBe('DP-5');
+        // For when the one in use cannot be known.
+        expect(connectorFor('in-use', connected)).toBe('DP-5');
         expect(connectorFor(laptop, connected)).toBe('eDP-1');
     });
 
@@ -48,10 +50,11 @@ describe('connectorFor', () => {
 describe('screenChoices', () => {
     const labels = (...args: Parameters<typeof screenChoices>) => screenChoices(...args).choices.map(({ label }) => label);
 
-    it('lists the main screen and the connected ones', () => {
-        expect(labels(null, connected)).toEqual(['Main screen', 'Built-in display', 'Dell Inc. 25"']);
-        expect(screenChoices(null, connected).selected).toBe(0);
-        expect(screenChoices({ ...desk, connector: 'DP-9' }, connected)).toMatchObject({ selected: 2, missing: false });
+    it('lists the one in use, the main one and the connected ones', () => {
+        expect(labels('in-use', connected)).toEqual(['The one in use', 'Main screen', 'Built-in display', 'Dell Inc. 25"']);
+        expect(screenChoices('in-use', connected).selected).toBe(0);
+        expect(screenChoices('main', connected).selected).toBe(1);
+        expect(screenChoices({ ...desk, connector: 'DP-9' }, connected)).toMatchObject({ selected: 3, missing: false });
     });
 
     it('keeps the chosen one while it is not connected', () => {
@@ -61,8 +64,8 @@ describe('screenChoices', () => {
     });
 
     it('tells screens with the same name apart', () => {
-        expect(labels(null, [connected[0]!, { ...connected[0]!, connector: 'DP-2', serial: '0x2' }])).toEqual([
-            'Main screen', 'Built-in display (eDP-1)', 'Built-in display (DP-2)',
+        expect(labels('main', [connected[0]!, { ...connected[0]!, connector: 'DP-2', serial: '0x2' }])).toEqual([
+            'The one in use', 'Main screen', 'Built-in display (eDP-1)', 'Built-in display (DP-2)',
         ]);
     });
 });

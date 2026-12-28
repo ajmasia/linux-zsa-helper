@@ -537,6 +537,124 @@ async function checkPreferences() {
     app.force_exit();
 }
 
+/** Whether it is where it should, whole and with its own size. */
+const isAt = (screen, vertical, horizontal) => {
+    const area = Main.layoutManager.getWorkAreaForMonitor(screen);
+    const { x, y, width, height } = overlay().get_frame_rect();
+    const left = { left: 48, center: (area.width - width) / 2, right: area.width - width - 48 }[horizontal];
+    const top = { top: 48, bottom: area.height - height - 48 }[vertical];
+    const right = near(width, OVERLAY_SIZE.width) && near(height, OVERLAY_SIZE.height) && near(x, area.x + left) && near(y, area.y + top);
+    if (!right) {
+        log(`it is at ${x},${y} ${width}x${height}; the free area is ${area.x},${area.y} ${area.width}x${area.height}`);
+    }
+    return right;
+};
+
+/** The overlay on the screen of the pointer, while it is not told which one that is. */
+async function checkScreenInUse() {
+    const scales = GLib.getenv('PROBE_SCALES').split(',').map(Number);
+    const settings = Gio.Subprocess.new(['/usr/libexec/gsd-xsettings'], Gio.SubprocessFlags.NONE);
+    await setScales(scales);
+    const seat = Clutter.get_default_backend().get_default_seat();
+    const pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    // Without a keyboard, no window knows that it is in use.
+    seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    const point = async screen => {
+        const { x, y, width, height } = Main.layoutManager.monitors[screen];
+        pointer.notify_absolute_motion(now(), x + width / 3, y + height / 3);
+        await wait(150);
+    };
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const app = launch();
+    const main = await until(() => windows()[0], 10000);
+    await wait(1000);
+    main.delete(global.get_current_time());
+    const target = openTarget('wayland');
+    const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    await until(() => other.get_compositor_private()?.mapped);
+    await wait(700);
+    other.activate(global.get_current_time());
+    await wait(300);
+
+    let focusChanges = 0;
+    let fullscreenChanges = 0;
+    const listeners = [
+        global.display.connect('notify::focus-window', () => focusChanges++),
+        global.display.connect('in-fullscreen-changed', () => fullscreenChanges++),
+    ];
+    const hold = async () => {
+        const start = now();
+        GLib.file_set_contents(KEYBOARD, 'hold');
+        while (!overlay() && now() - start < 3e6) {
+            await wait(5);
+        }
+        const took = Math.round((now() - start) / 1000);
+        await wait(400);
+        return took;
+    };
+    const release = async () => {
+        GLib.file_set_contents(KEYBOARD, 'release');
+        await until(() => !overlay(), 3000);
+        await wait(100);
+    };
+    const times = [];
+    for (const screen of [0, 1, 1, 0, 1]) {
+        await point(screen);
+        times.push(await hold());
+        check(`with the pointer on the screen ${screen}, it shows there`, isAt(screen, 'bottom', 'center'));
+        await point(1 - screen);
+        await wait(300);
+        check('and stays there while the pointer goes to the other one', isAt(screen, 'bottom', 'center'));
+        await release();
+    }
+    await screenshot('hidden');
+    check('nothing is left behind', !global.get_window_actors().some(({ meta_window: w }) => w.title === 'ZSA Helper screen'));
+
+    await point(1);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await wait(20);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await wait(1000);
+    check('a quick tap shows nothing', !overlay());
+
+    set('screen', "{'connector': 'main screen'}");
+    await wait(500);
+    const known = [];
+    for (let i = 0; i < 3; i++) {
+        known.push(await hold());
+        check('the main screen can be chosen', isAt(0, 'bottom', 'center'));
+        if (i === 2) {
+            set('screen', '{}');
+            await wait(700);
+            check('it goes to the one in use as soon as it is chosen', isAt(1, 'bottom', 'center'));
+        }
+        await release();
+    }
+    const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+    check(`it is not late: ${times.join(', ')} ms, and ${known.join(', ')} ms on a screen that is known`, mean(times) - mean(known) < 60);
+
+    other.move_to_monitor(1);
+    other.make_fullscreen();
+    await until(() => Main.layoutManager.monitors[1].inFullscreen);
+    await wait(500);
+    other.activate(global.get_current_time());
+    await wait(300);
+    fullscreenChanges = 0;
+    focusChanges = 0;
+    await point(1);
+    await hold();
+    check('it also shows over a full-screen app, which stays so', isAt(1, 'bottom', 'center') && fullscreenChanges === 0 && Main.layoutManager.monitors[1].inFullscreen);
+    await release();
+    check('the focus never changes', focusChanges === 0 && global.display.focus_window === other);
+    check('there are no notifications', Main.messageTray.getSources().length === 0);
+    listeners.forEach(id => global.display.disconnect(id));
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
+    target.force_exit();
+    settings.force_exit();
+}
+
 async function checkScreens() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const settings = Gio.Subprocess.new(['/usr/libexec/gsd-xsettings'], Gio.SubprocessFlags.NONE);
@@ -552,30 +670,17 @@ async function checkScreens() {
     await wait(700);
     await screenshot('appearance');
 
-    /** Whether it is where it should, whole and with its own size. */
-    const isAt = (screen, vertical, horizontal) => {
-        const area = Main.layoutManager.getWorkAreaForMonitor(screen);
-        const { x, y, width, height } = overlay().get_frame_rect();
-        const left = { left: 48, center: (area.width - width) / 2, right: area.width - width - 48 }[horizontal];
-        const top = { top: 48, bottom: area.height - height - 48 }[vertical];
-        const right = near(width, OVERLAY_SIZE.width) && near(height, OVERLAY_SIZE.height) && near(x, area.x + left) && near(y, area.y + top);
-        if (!right) {
-            log(`it is at ${x},${y} ${width}x${height}; the free area is ${area.x},${area.y} ${area.width}x${area.height}`);
-        }
-        return right;
-    };
     GLib.file_set_contents(KEYBOARD, 'hold');
     await until(overlay);
     await wait(500);
-    check('control: it is at the bottom center of the main screen', isAt(0, 'bottom', 'center'));
 
     const name = i => {
         const names = monitors.map(([[connector], , props]) => props['display-name'] ?? connector);
         return names[0] === names[1] ? `${names[i]} (${monitors[i][0][0]})` : names[i];
     };
-    const line = (selected, ...rest) => `Screen: ${selected} of Main screen, ${rest.join(', ')}`;
+    const line = (selected, ...rest) => `Screen: ${selected} of The one in use, Main screen, ${rest.join(', ')}`;
     const told = text => until(() => written('app', text) > 0);
-    check('the window lists the screens', await told(line('Main screen', name(0), name(1))));
+    check('the window lists the screens', await told(line('The one in use', name(0), name(1))));
 
     const everywhere = async (screen, when) => {
         for (const vertical of ['Top', 'Bottom']) {
@@ -587,6 +692,8 @@ async function checkScreens() {
     };
     const reset = () => new TextDecoder().decode(GLib.file_get_contents(`${OUT}/app.log`)[1]).split('\n').filter(line => line.startsWith('Reset: ')).at(-1);
     check('there is nothing to reset', reset() === 'Reset: off');
+    await choose('Screen', 'Main screen');
+    check('control: it is at the bottom center of the main screen', isAt(0, 'bottom', 'center'));
     await everywhere(0, 'on the main screen');
     check('the position can be reset', reset() === 'Reset: on');
     await choose('Screen', name(1));
@@ -626,8 +733,11 @@ async function checkScreens() {
         GLib.file_set_contents(`${KEYBOARD}-press`, label);
         await wait(700);
     };
+    const pointer = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    pointer.notify_absolute_motion(now(), Main.layoutManager.monitors[1].x + 500, 400);
+    await wait(150);
     await press('Reset');
-    check('the reset takes it to the bottom center of the main screen', isAt(1, 'bottom', 'center'));
+    check('the reset takes it to the bottom center of the screen in use', isAt(1, 'bottom', 'center'));
     check('and there is nothing else to reset', await until(() => reset() === 'Reset: off'));
     quit();
     check('quitting ends the app, and well', await until(running.endedWell));
@@ -908,7 +1018,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

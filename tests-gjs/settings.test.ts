@@ -37,14 +37,18 @@ describe('openSettings', () => {
         expect(allowed.sort()).toEqual([...TOP_BAR_STYLES].sort());
     });
 
-    it('remembers the screen, and forgets it for the main one', () => {
+    it('remembers the screen, and forgets it for the main one and the one in use', () => {
         const settings = openSettings(Gio.memory_settings_backend_new());
         const screen = { connector: 'DP-1', vendor: 'DEL', product: 'U2520D', serial: 'A', name: 'Dell' };
         chooseScreen(settings, screen);
         expect(chosenScreen(settings)).toEqual(screen);
         expect(placeOf(settings, [{ ...screen, connector: 'DP-2', primary: false }]).connector).toBe('DP-2');
-        chooseScreen(settings, null);
-        expect(chosenScreen(settings)).toBe(null);
+        expect(placeOf(settings, []).inUse).toBe(false);
+        for (const kind of ['main', 'in-use'] as const) {
+            chooseScreen(settings, kind);
+            expect(chosenScreen(settings)).toBe(kind);
+            expect(placeOf(settings, [{ ...screen, primary: true }])).toEqual({ position: 'bottom-center', inUse: kind === 'in-use', connector: 'DP-1' });
+        }
     });
 
     it('keeps the quiet layers of each layout', () => {

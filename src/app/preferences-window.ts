@@ -201,10 +201,11 @@ export class PreferencesWindow {
         let choices: ScreenChoice[] = [];
         const screen = new ChoiceRow('Screen', index => chooseScreen(settings, choices[index]!.screen));
         const syncScreen = () => {
-            const { selected, missing, ...listed } = screenChoices(chosenScreen(settings), screens.connected);
+            const chosen = chosenScreen(settings);
+            const { selected, missing, ...listed } = screenChoices(chosen, screens.connected);
             choices = listed.choices;
             screen.show(choices.map(({ label }) => label), selected);
-            screen.row.subtitle = missing ? 'It is not connected, so the main one is used' : '';
+            screen.row.subtitle = missing ? 'It is not connected, so the main one is used' : chosen === 'in-use' ? 'Where the pointer is when the overlay appears' : '';
         };
         settings.connect('changed::screen', syncScreen);
         screens.on('changed', syncScreen);

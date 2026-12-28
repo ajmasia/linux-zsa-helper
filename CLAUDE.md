@@ -35,6 +35,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
   is tested with GJS (`tests-gjs/`).
 - The overlay is a process of its own (`src/overlay/`), as it needs X11 and the window does not. The app
   decides what it shows and when (`src/core/overlay/`), and it only draws it.
+- Apps are not told where the pointer or the focus is. The overlay finds the screen in use by showing a window of one pixel that cannot be
+  seen, which GNOME puts there (`src/overlay/pointer-screen.ts`).
 - What the user can change is in `data/dev.ajmasia.ZsaHelper.gschema.xml`, which `pnpm build` compiles. Key presses
   only go to the overlay, as the places to light up, while it is visible: never save, log or send them elsewhere. Any X11 app can
   see the window of the overlay, and the switch of the light says so.

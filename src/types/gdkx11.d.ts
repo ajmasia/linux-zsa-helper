@@ -12,6 +12,9 @@ declare module 'gi://GdkX11?version=4.0' {
         class X11Surface extends Gdk.Surface {
             get_xid(): number;
             set_frame_sync_enabled(enabled: boolean): void;
+            set_user_time(timestamp: number): void;
+            set_skip_taskbar_hint(skips: boolean): void;
+            set_skip_pager_hint(skips: boolean): void;
         }
     }
     export default GdkX11;
