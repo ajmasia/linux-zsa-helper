@@ -2,6 +2,7 @@ import { VOYAGER_KEYS } from '../geometry/voyager.js';
 import { resolveKeyLabel, type KeyLabel, type LockKind } from '../labels/resolve.js';
 import type { Layout, NavigatorSide } from '../layout/model.js';
 import { layerName } from '../status.js';
+import type { Place } from './placement.js';
 
 /** Everything the overlay draws, ready to be sent to its process. */
 export interface Scene {
@@ -31,7 +32,7 @@ export interface Look {
 export const DEFAULT_LOOK: Look = { opacity: 0.92, scale: 1, keysOnly: false };
 
 /** Each line that the overlay process reads. */
-export type OverlayMessage = OverlayState & { look: Look };
+export type OverlayMessage = OverlayState & { look: Look; place: Place };
 
 /** What the overlay process is told. The scene stays while it hides, so it fades out as it was. */
 export interface OverlayState {

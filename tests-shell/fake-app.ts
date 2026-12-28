@@ -70,6 +70,10 @@ const application = createApplication({
 
 /** The rows of the window, as the user reads them. */
 function rows(widget: Gtk.Widget): string[] {
+    if (widget instanceof Adw.ComboRow) {
+        const labels = widget.model as Gtk.StringList;
+        return [`${widget.title}: ${labels.get_string(widget.selected)} of ${Array.from({ length: labels.get_n_items() }, (_, i) => labels.get_string(i)).join(', ')}`];
+    }
     const found = widget instanceof Adw.ActionRow || widget instanceof Adw.ExpanderRow ? [`${widget.title}: ${widget.subtitle}`] : [];
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         found.push(...rows(child));
@@ -100,6 +104,22 @@ function turnSwitch(widget: Gtk.Widget, title: string): void {
     }
 }
 
+/** Chooses in a list: the file has the title of its row and what to choose, in two lines. */
+const chooseFile = `${file}-choose`;
+function choose(widget: Gtk.Widget, title: string, label: string): void {
+    if (widget instanceof Adw.ComboRow && widget.title === title) {
+        const labels = widget.model as Gtk.StringList;
+        for (let i = 0; i < labels.get_n_items(); i++) {
+            if (labels.get_string(i) === label) {
+                widget.selected = i;
+            }
+        }
+    }
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        choose(child, title, label);
+    }
+}
+
 /** Reads a file of the check once. */
 function take(name: string): string | null {
     if (!GLib.file_test(name, GLib.FileTest.EXISTS)) {
@@ -114,9 +134,11 @@ let said = '';
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
     const page = take(pageFile);
     const title = take(switchFile);
+    const chosen = take(chooseFile)?.split('\n');
     application.get_windows().forEach(window => {
         if (page) showPage(window, page);
         if (title) turnSwitch(window, title);
+        if (chosen) choose(window, chosen[0]!, chosen[1]!);
     });
     const now = application.get_windows().flatMap(rows).join('\n');
     if (now !== said) {

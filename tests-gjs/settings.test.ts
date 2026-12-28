@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
-import { lookOf, openSettings, rulesOf, setQuietLayers } from '../src/app/settings.js';
+import { chooseScreen, chosenScreen, lookOf, openSettings, placeOf, rulesOf, setQuietLayers } from '../src/app/settings.js';
 import { DEFAULT_RULES } from '../src/core/overlay/model.js';
+import { DEFAULT_PLACE, POSITIONS } from '../src/core/overlay/placement.js';
 import { DEFAULT_LOOK } from '../src/core/overlay/scene.js';
 import { describe, expect, it } from './harness.js';
 
@@ -16,6 +17,27 @@ describe('openSettings', () => {
         const settings = openSettings(Gio.memory_settings_backend_new());
         expect(rulesOf(settings)).toEqual(DEFAULT_RULES);
         expect(lookOf(settings)).toEqual(DEFAULT_LOOK);
+        expect(placeOf(settings, [])).toEqual(DEFAULT_PLACE);
+    });
+
+    it('takes every position, and nothing else', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        for (const position of POSITIONS) {
+            settings.set_string('position', position);
+            expect(placeOf(settings, []).position).toBe(position);
+        }
+        const [, allowed] = settings.settingsSchema.get_key('position').get_range().recursiveUnpack() as [string, string[]];
+        expect(allowed.sort()).toEqual([...POSITIONS].sort());
+    });
+
+    it('remembers the screen, and forgets it for the main one', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        const screen = { connector: 'DP-1', vendor: 'DEL', product: 'U2520D', serial: 'A', name: 'Dell' };
+        chooseScreen(settings, screen);
+        expect(chosenScreen(settings)).toEqual(screen);
+        expect(placeOf(settings, [{ ...screen, connector: 'DP-2', primary: false }]).connector).toBe('DP-2');
+        chooseScreen(settings, null);
+        expect(chosenScreen(settings)).toBe(null);
     });
 
     it('keeps the quiet layers of each layout', () => {

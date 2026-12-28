@@ -2,14 +2,16 @@ import Cairo from 'cairo';
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkX11 from 'gi://GdkX11?version=4.0';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import { areaAt, DEFAULT_PLACE, placeOverlay, type Rect } from '../core/overlay/placement.js';
 import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage, type Scene } from '../core/overlay/scene.js';
 import { drawScene, OVERLAY_SIZE, type Options } from './draw.js';
 import { X11 } from './x11.js';
 
 const FADE_MS = 120;
-/** Distance to the edge of the screen, in logical pixels. */
-const MARGIN = 48;
+/** The desktop tells the free area of the screens a moment after the screens. */
+const SETTLE_MS = 500;
 
 /**
  * The floating keyboard. No window manager looks after it: it never takes the focus, is not in
@@ -23,6 +25,9 @@ export class OverlayWindow {
     private readonly fade: Adw.TimedAnimation;
     private scene: Scene | null = null;
     private look = DEFAULT_LOOK;
+    private place = DEFAULT_PLACE;
+    private settling = 0;
+    private readonly followed = new WeakSet<GdkX11.X11Monitor>();
     private options: Options = { pressed: [], locks: NO_LOCKS, keysOnly: false };
     private visible = false;
 
@@ -62,20 +67,22 @@ export class OverlayWindow {
             }
         });
 
-        const place = () => this.place();
-        display.get_monitors().connect('items-changed', place);
-        this.surface.connect('notify::scale-factor', place);
+        display.get_monitors().connect('items-changed', () => this.followScreens());
+        this.followScreens();
+        this.surface.connect('notify::scale-factor', () => this.move());
     }
 
-    update({ visible, scene, pressed, locks, look }: OverlayMessage): void {
+    update({ visible, scene, pressed, locks, look, place }: OverlayMessage): void {
         const { scale, opacity } = this.look;
+        const moved = look.scale !== scale || place.position !== this.place.position || place.connector !== this.place.connector;
         this.look = look;
+        this.place = place;
         this.scene = scene;
         this.options = { pressed, locks, keysOnly: look.keysOnly };
         this.area.queue_draw();
         if (visible === this.visible) {
-            if (visible && look.scale !== scale) {
-                this.place();
+            if (visible && moved) {
+                this.move();
             }
             if (!visible || look.opacity === opacity) {
                 return;
@@ -84,7 +91,7 @@ export class OverlayWindow {
         this.visible = visible;
         this.fade.pause();
         if (visible) {
-            this.place();
+            this.move();
             // Not `present()`, which asks for the focus.
             this.window.visible = true;
             this.letClicksThrough();
@@ -94,24 +101,59 @@ export class OverlayWindow {
         this.fade.play();
     }
 
-    /** At the bottom centre of the main screen, smaller if it does not fit. */
-    private place(): void {
-        const monitor = this.display.get_primary_monitor() ?? this.display.get_monitors().get_item(0);
+    /** Screens come and go, and also change their size and place. */
+    private followScreens(): void {
+        const changed = () => {
+            this.move();
+            if (this.settling) {
+                GLib.Source.remove(this.settling);
+            }
+            this.settling = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_MS, () => {
+                this.settling = 0;
+                this.move();
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        for (const monitor of this.monitors()) {
+            if (!this.followed.has(monitor)) {
+                this.followed.add(monitor);
+                monitor.connect('notify::geometry', changed);
+            }
+        }
+        changed();
+    }
+
+    private monitors(): GdkX11.X11Monitor[] {
+        const monitors = this.display.get_monitors();
+        return Array.from({ length: monitors.get_n_items() }, (_, i) => monitors.get_item(i) as GdkX11.X11Monitor);
+    }
+
+    /** To the place that the user chose, or to the main screen while that one is not connected. */
+    private move(): void {
+        const monitors = this.monitors();
+        const monitor = monitors.find(({ connector }) => connector === this.place.connector) ?? this.display.get_primary_monitor() ?? monitors[0];
         if (!monitor) {
             return;
         }
-        const area = (monitor as GdkX11.X11Monitor).get_workarea();
-        const fit = Math.min(this.look.scale, (area.width - MARGIN) / OVERLAY_SIZE.width, (area.height - MARGIN) / OVERLAY_SIZE.height);
-        const width = Math.round(OVERLAY_SIZE.width * fit);
-        const height = Math.round(OVERLAY_SIZE.height * fit);
+        const size = { width: OVERLAY_SIZE.width * this.look.scale, height: OVERLAY_SIZE.height * this.look.scale };
+        const { x, y, width, height } = placeOverlay(this.freeArea(monitor as GdkX11.X11Monitor), size, this.place.position);
         this.window.set_default_size(width, height);
         this.window.set_size_request(width, height);
 
-        const x = area.x + (area.width - width) / 2;
-        const y = Math.max(area.y, area.y + area.height - height - MARGIN);
         const scale = this.surface.get_scale_factor();
         const pixels = [x, y, width, height].map(value => Math.round(value * scale)) as [number, number, number, number];
         this.x11.placeOnTop(this.surface.get_xid(), ...pixels);
+    }
+
+    /**
+     * XWayland does not tell the new size of a screen when only the scale of another one changes, and the area
+     * of GTK is cut to it. The desktop tells the right one.
+     */
+    private freeArea(monitor: GdkX11.X11Monitor): Rect {
+        const scale = this.surface.get_scale_factor();
+        const { x, y } = monitor.get_geometry();
+        const area = areaAt(this.x11.freeAreas(), x * scale, y * scale);
+        return area ? { x: area.x / scale, y: area.y / scale, width: area.width / scale, height: area.height / scale } : monitor.get_workarea();
     }
 
     private letClicksThrough(): void {
