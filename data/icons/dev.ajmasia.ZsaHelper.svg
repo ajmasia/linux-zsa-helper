@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 1024 1024">
+  <!-- The icon of the macOS app: half a split keyboard, with one key lit up. -->
+  <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3d4761"/>
+    <stop offset="1" stop-color="#212636"/>
+  </linearGradient>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#body)"/>
+  <g transform="translate(242 242) scale(30)" fill="#ededed">
+    <rect x="1.2" y="3" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="1.2" y="7" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="1.2" y="11" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="5.2" y="1.8" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="5.2" y="5.8" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="5.2" y="9.8" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="9.2" y="1.2" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="9.2" y="5.2" width="3.2" height="3.2" rx="0.9" fill="#5cd9c2"/>
+    <rect x="9.2" y="9.2" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="13.2" y="2.4" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="13.2" y="6.4" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="13.2" y="10.4" width="3.2" height="3.2" rx="0.9"/>
+    <rect x="11.6" y="14" width="5" height="3" rx="0.9" transform="rotate(14 14.1 15.5)"/>
+  </g>
+</svg>
