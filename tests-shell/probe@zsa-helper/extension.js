@@ -357,6 +357,14 @@ async function checkShortcut() {
     await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
     check('the new keys pin the overlay', await until(overlay));
 
+    const shield = active =>
+        Gio.DBus.session.call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver', 'org.gnome.ScreenSaver', 'SetActive',
+            new GLib.Variant('(b)', [active]), null, Gio.DBusCallFlags.NONE, -1, null, null);
+    shield(true);
+    check('a pinned overlay goes away with the screen locked', await until(() => Main.screenShield.active && !overlay()));
+    shield(false);
+    check('it is back once the screen is unlocked', await until(() => !Main.screenShield.active && overlay()));
+
     quit();
     await until(() => !app.running);
     app = launch();

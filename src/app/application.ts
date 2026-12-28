@@ -13,6 +13,7 @@ import { openSettings } from './settings.js';
 import { StatusWindow } from './status-window.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
+const SCREEN_SAVER = 'org.gnome.ScreenSaver';
 
 /** What the app talks to; replaced by fakes in tests. */
 export interface ApplicationOptions {
@@ -90,6 +91,8 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             }
             showStatus();
         });
+        Gio.DBus.session.signal_subscribe(SCREEN_SAVER, SCREEN_SAVER, 'ActiveChanged', '/org/gnome/ScreenSaver', null, Gio.DBusSignalFlags.NONE,
+            (_bus, _sender, _path, _interface, _signal, details) => model.setScreenLocked((details.recursiveUnpack() as [boolean])[0]));
         overlay.start();
         keyboard.start();
         shortcut.start(!settings.get_boolean('shortcut-refused'), settings.get_int('shortcut-number'));

@@ -426,6 +426,25 @@ describe('OverlayModel', () => {
             expect(seen()).toContain('macOS');
         });
 
+        it('shows and tells nothing while the screen is locked', () => {
+            const { model, states, rest, press, release, hold, letGo, seen } = setup();
+            rest(0);
+            model.togglePin();
+            seen();
+            model.setScreenLocked(true);
+            expect(seen()).toEqual([null]);
+            const count = states.length;
+            press();
+            release();
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(states.length).toBe(count);
+            model.setScreenLocked(false);
+            expect(seen()).toEqual(['Linux']);
+        });
+
         it('lights up the keys', () => {
             const { model, states, rest, press } = setup();
             rest(0);
