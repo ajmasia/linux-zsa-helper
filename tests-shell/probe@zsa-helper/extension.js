@@ -478,6 +478,15 @@ async function checkPreferences() {
     check('opening at login is off, and can be switched on', off && exists());
     await turn('Open at login');
     check('and off again', !exists());
+    const folder = GLib.path_get_dirname(entry);
+    const usual = () => written('app', 'Open at login: In the background, without this window');
+    GLib.chmod(folder, 0o500);
+    await turn('Open at login');
+    check('the window tells that it could not be changed', !exists() && await until(() => written('app', 'Open at login: It could not be changed') > 0));
+    GLib.chmod(folder, 0o700);
+    const seen = usual();
+    await turn('Open at login');
+    check('and no longer does once it works', exists() && await until(() => usual() > seen));
     set('show-on-hold', 'false');
     await wait(300);
     check('it can stop showing on its own', !await hold());
