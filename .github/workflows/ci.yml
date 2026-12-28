@@ -20,7 +20,7 @@ jobs:
     container: debian:trixie
     timeout-minutes: 15
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git gjs gir1.2-adw-1 gir1.2-gtk-4.0 gir1.2-soup-3.0
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git gjs gir1.2-adw-1 gir1.2-gtk-4.0 gir1.2-soup-3.0 sqlite3
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

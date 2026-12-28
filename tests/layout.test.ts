@@ -34,6 +34,13 @@ describe('layoutFromOryxJson', () => {
         expect(nav!.color).toBeUndefined();
     });
 
+    it('names a layer without a title after its position, not its place in the answer', () => {
+        const keys = Array.from({ length: 52 }, () => ({}));
+        const layers = [{ position: 1, keys }, { position: 0, title: 'Main', keys }];
+        const layout = layoutFromOryxJson({ layout: { hashId: 'a', revision: { hashId: 'b', layers } } });
+        expect(layout.layers.map(l => l.title)).toEqual(['Main', 'Layer 1']);
+    });
+
     it('rejects layouts without layers or with the wrong number of keys', () => {
         expect(() => layoutFromOryxJson({})).toThrow(LayoutParseError);
         expect(() => layoutFromOryxJson({ layout: { hashId: 'a', revision: { hashId: 'b', layers: [] } } })).toThrow(

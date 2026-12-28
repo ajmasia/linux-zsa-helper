@@ -21,8 +21,9 @@ export async function readFromKeymapp(
         return null;
     }
 
+    // `-init` leaves out ~/.sqliterc, which may change the format of the output.
     const process = Gio.Subprocess.new(
-        [sqlite, '-readonly', db, keymappRevisionQuery(revisionId)],
+        [sqlite, '-init', '/dev/null', '-readonly', db, keymappRevisionQuery(revisionId)],
         Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
     );
     const [stdout] = await process.communicate_utf8_async(null, cancellable);

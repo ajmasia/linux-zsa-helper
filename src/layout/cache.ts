@@ -69,7 +69,7 @@ export class LayoutCache {
         }
 
         const prefix = `${layoutId}-`;
-        let best: { revisionId: string; modified: number } | null = null;
+        const saved: { revisionId: string; modified: number }[] = [];
         for (;;) {
             const infos = await enumerator.next_files_async(32, GLib.PRIORITY_DEFAULT, cancellable);
             if (infos.length === 0) {
@@ -82,18 +82,20 @@ export class LayoutCache {
                 }
                 const revisionId = name.slice(prefix.length, -'.json'.length);
                 const modified = info.get_attribute_uint64(Gio.FILE_ATTRIBUTE_TIME_MODIFIED);
-                if (revisionId !== excludeRevisionId && isValidHashId(revisionId) && (!best || modified > best.modified)) {
-                    best = { revisionId, modified };
+                if (revisionId !== excludeRevisionId && isValidHashId(revisionId)) {
+                    saved.push({ revisionId, modified });
                 }
             }
         }
         enumerator.close(null);
 
-        if (!best) {
-            return null;
+        for (const { revisionId } of saved.sort((x, y) => y.modified - x.modified)) {
+            const json = await this.read(layoutId, revisionId, cancellable);
+            if (json !== null) {
+                return { revisionId, json };
+            }
         }
-        const json = await this.read(layoutId, best.revisionId, cancellable);
-        return json === null ? null : { revisionId: best.revisionId, json };
+        return null;
     }
 
     private file(layoutId: string, revisionId: string): Gio.File {

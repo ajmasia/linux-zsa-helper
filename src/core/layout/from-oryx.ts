@@ -94,10 +94,11 @@ function parseLayer(value: unknown, i: number): Layer {
         );
     }
 
+    const index = typeof layer.position === 'number' ? layer.position : i;
     const color = typeof layer.color === 'string' && layer.color !== '' ? layer.color : undefined;
     return {
-        index: typeof layer.position === 'number' ? layer.position : i,
-        title: typeof layer.title === 'string' && layer.title !== '' ? layer.title : `Layer ${i}`,
+        index,
+        title: typeof layer.title === 'string' && layer.title !== '' ? layer.title : `Layer ${index}`,
         ...(color && { color }),
         keys: keys.map(parseKey),
     };
