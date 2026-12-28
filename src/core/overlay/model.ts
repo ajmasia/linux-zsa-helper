@@ -5,7 +5,8 @@ import type { Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
 import { NO_LOCKS, sceneFor, type LockState, type OverlayState, type Scene } from './scene.js';
-import { LayerVisibility } from './visibility.js';
+import { isQuiet, type QuietLayers } from './quiet-layers.js';
+import { DEFAULT_DELAYS, LayerVisibility, type Delays } from './visibility.js';
 
 /** A key of the keyboard going down or up, by its place in the matrix. */
 export interface KeyEvent {
@@ -20,6 +21,15 @@ interface ActiveLayer {
     base: number;
 }
 
+/** When a layer shows the overlay on its own. Pinned, it shows them all. */
+export interface Rules {
+    showOnHold: boolean;
+    delays: Delays;
+    quietLayers: QuietLayers;
+}
+
+export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {} };
+
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
     private readonly baseLayer: BaseLayerTracker;
@@ -31,6 +41,7 @@ export class OverlayModel {
     private visible = false;
     /** Pinned by the user: it shows every layer, the base one included. */
     private pinned = false;
+    private rules = DEFAULT_RULES;
     private screenLocked = false;
     private lightKeys = true;
     private locks = NO_LOCKS;
@@ -58,6 +69,12 @@ export class OverlayModel {
         } else {
             this.baseLayer.reset();
         }
+        this.update();
+    }
+
+    setRules(rules: Rules): void {
+        this.rules = rules;
+        this.visibility.delays = rules.delays;
         this.update();
     }
 
@@ -134,7 +151,7 @@ export class OverlayModel {
 
     private update(): void {
         const active = this.activeLayer();
-        if (!active || active.layer === active.base) {
+        if (!active || active.layer === active.base || !this.showsOnHold(active)) {
             this.visibility.setLayerActive(false);
         } else if (this.baseLayer.settling) {
             this.visibility.layerSettling();
@@ -142,6 +159,10 @@ export class OverlayModel {
             this.visibility.setLayerActive(true);
         }
         this.refresh();
+    }
+
+    private showsOnHold({ layout, layer }: ActiveLayer): boolean {
+        return this.rules.showOnHold && !isQuiet(this.rules.quietLayers, layout.layoutId, layer);
     }
 
     private refresh(): void {

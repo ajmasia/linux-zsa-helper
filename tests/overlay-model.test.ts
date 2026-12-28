@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Key, Layout, Navigator } from '../src/core/layout/model.js';
-import { OverlayModel } from '../src/core/overlay/model.js';
+import { DEFAULT_RULES, OverlayModel } from '../src/core/overlay/model.js';
 import type { OverlayState } from '../src/core/overlay/scene.js';
 import type { Scheduler } from '../src/core/scheduler.js';
 import { INITIAL_STATUS, type KeyboardStatus } from '../src/core/status.js';
@@ -451,6 +451,95 @@ describe('OverlayModel', () => {
             model.togglePin();
             press();
             expect(states.at(-1)!.pressed).toEqual([LETTER_INDEX]);
+        });
+    });
+
+    describe('with the rules of the user', () => {
+        const quiet = (...layers: number[]) => ({ ...DEFAULT_RULES, quietLayers: { test1: layers } });
+
+        it('uses the delays', () => {
+            const { model, rest, hold, letGo, seen } = setup();
+            model.setRules({ ...DEFAULT_RULES, delays: { showMs: 0, hideMs: 700 } });
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(0);
+            expect(seen()).toEqual(['Symbols']);
+            letGo(0);
+            vi.advanceTimersByTime(699);
+            expect(seen()).toEqual([]);
+            vi.advanceTimersByTime(1);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('shows nothing on its own when that is switched off, but pins', () => {
+            const { model, rest, hold, seen } = setup();
+            model.setRules({ ...DEFAULT_RULES, showOnHold: false });
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([]);
+            model.togglePin();
+            expect(seen()).toEqual(['Symbols']);
+            model.togglePin();
+            expect(seen()).toEqual([null]);
+        });
+
+        it('does not show a quiet layer, but the others', () => {
+            const { model, rest, hold, letGo, seen } = setup();
+            model.setRules(quiet(2));
+            rest(0);
+            hold(2);
+            vi.advanceTimersByTime(1000);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([]);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual(['Symbols']);
+        });
+
+        it('hides when a quiet layer takes the place of the one it shows', () => {
+            const { model, rest, hold, report, seen } = setup();
+            model.setRules(quiet(2));
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            report(2);
+            vi.advanceTimersByTime(299);
+            expect(seen()).toEqual(['Symbols']);
+            vi.advanceTimersByTime(1);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('shows a quiet layer while pinned', () => {
+            const { model, rest, hold, seen } = setup();
+            model.setRules(quiet(3));
+            rest(0);
+            model.togglePin();
+            hold(3);
+            expect(seen()).toEqual(['Linux', 'Symbols']);
+        });
+
+        it('only minds the quiet layers of the layout in use', () => {
+            const { model, rest, hold, seen } = setup();
+            model.setRules({ ...DEFAULT_RULES, quietLayers: { other: [3] } });
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual(['Symbols']);
+        });
+
+        it('applies a change at once', () => {
+            const { model, rest, hold, seen } = setup();
+            rest(0);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            model.setRules(quiet(3));
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual(['Symbols', null]);
+            model.setRules(DEFAULT_RULES);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual(['Symbols']);
         });
     });
 });
