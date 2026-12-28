@@ -33,16 +33,23 @@ async function until(predicate, ms = 5000) {
 
 const windows = () => global.get_window_actors().map(actor => actor.meta_window).filter(w => w.title === 'ZSA Helper');
 
+/** The app that the others started after it talk to. */
+let running = null;
+
 function launch(...args) {
     const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
     launcher.setenv('ZSA_FAKE_KEYBOARD', KEYBOARD, true);
-    // What an earlier start wrote would be read again.
-    GLib.unlink(`${OUT}/app.log`);
-    launcher.set_stdout_file_path(`${OUT}/app.log`);
+    if (!running?.running) {
+        // What an earlier start wrote would be read again. One more start of the same app writes nothing.
+        GLib.unlink(`${OUT}/app.log`);
+        launcher.set_stdout_file_path(`${OUT}/app.log`);
+    }
     launcher.set_stderr_file_path(`${OUT}/app.err`);
     const app = launcher.spawnv(['gjs', '-m', APP, ...args]);
     app.running = true;
+    running = running?.running ? running : app;
     app.wait_async(null, () => (app.running = false));
+    app.endedWell = () => !app.running && app.get_if_exited() && app.get_exit_status() === 0;
     return app;
 }
 
@@ -111,7 +118,7 @@ async function checkWindow() {
     check('the first one is still running', app.running && windows().length === 1);
 
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
@@ -384,7 +391,7 @@ async function checkShortcut() {
     await until(() => windows().length === 1, 10000);
     check('it does not ask on the next start', await says('Ctrl+F9') && !dialog());
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
     target.force_exit();
 }
@@ -454,17 +461,28 @@ async function checkPreferences() {
     await screenshot('keys-only');
     await release();
 
-    set('quiet-layers', "{'aOa9o': [1]}");
-    await wait(300);
+    const turn = async title => {
+        GLib.file_set_contents(`${KEYBOARD}-switch`, title);
+        await wait(500);
+    };
+    await turn('Nav');
+    check('the window tells the quiet layers', await until(() => written('app', 'Layers: All of them show the overlay but Nav') > 0));
     check('a quiet layer does not show the overlay', !await hold());
-    set('quiet-layers', '{}');
+    await turn('Nav');
     check('it shows once the layer is not quiet', await until(overlay, 2000));
     await release();
+    const entry = `${GLib.get_user_config_dir()}/autostart/${APP_ID}.desktop`;
+    const exists = () => GLib.file_test(entry, GLib.FileTest.EXISTS);
+    const off = !exists();
+    await turn('Open at login');
+    check('opening at login is off, and can be switched on', off && exists());
+    await turn('Open at login');
+    check('and off again', !exists());
     set('show-on-hold', 'false');
     await wait(300);
     check('it can stop showing on its own', !await hold());
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
@@ -489,7 +507,7 @@ async function checkRefusedShortcut() {
     activate('ask-shortcut');
     check('it asks when the user wants to', await until(dialog, 8000));
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
@@ -504,7 +522,7 @@ async function checkWithoutXWayland() {
     await wait(500);
     check('the app goes on without the overlay', app.running && !overlay());
     quit();
-    check('quitting ends the app', await until(() => !app.running));
+    check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
 }
 
