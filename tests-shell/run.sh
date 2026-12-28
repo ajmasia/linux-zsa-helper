@@ -66,6 +66,10 @@ for check in "${checks[@]}"; do
     run "${options[@]}" &
 done
 wait
+if ((${#names[@]} == 0)); then
+    echo "There is no check called $2" >&2
+    exit 1
+fi
 
 failed=0
 for name in "${names[@]}"; do
