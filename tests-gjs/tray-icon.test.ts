@@ -171,10 +171,14 @@ describe('TrayIcon', () => {
     it('tells the desktop when a picture could not be drawn, and when it can again', () =>
         withDesktop(async (desktop, tray) => {
             await shown(desktop, tray, view({ style: 'layer', layer: 'Nav' }));
-            GLib.chmod(`${FOLDER}/zsa-helper`, 0o500);
+            // A file in the place of the folder. Not its permissions, which root does not need.
+            const folder = `${FOLDER}/zsa-helper`;
+            GLib.rename(folder, `${folder}-away`);
+            GLib.file_set_contents(folder, '');
             tray.show(view({ style: 'layer', layer: 'Sym' }));
             expect((await desktop.read()).IconName).toBe('dev.test-symbolic');
-            GLib.chmod(`${FOLDER}/zsa-helper`, 0o700);
+            GLib.unlink(folder);
+            GLib.rename(`${folder}-away`, folder);
             desktop.signals.length = 0;
             tray.show(view({ style: 'layer', layer: 'Sym' }));
             await waitFor(() => desktop.signals.some(([name]) => name === 'NewIcon'), 'the picture');
