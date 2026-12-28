@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Scheduler } from '../src/core/scheduler.js';
-import { INITIAL_STATUS, shortcutKeys, statusLines, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
+import { connectionOf, INITIAL_STATUS, shortcutKeys, statusLines, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
 import { layerToName, SteadyName } from '../src/core/tray/layer-name.js';
 import { trayMenu, type MenuItem, type MenuState } from '../src/core/tray/menu.js';
 import { realLayout } from './helpers.js';
@@ -110,7 +110,7 @@ describe('shortcutKeys', () => {
 });
 
 describe('trayMenu', () => {
-    const state: MenuState = { lines: ['A', 'B'], pinned: true, shortcut: 'Alt+Super+K', showOnHold: false, canRefresh: true };
+    const state: MenuState = { lines: ['A', 'B'], connection: 'connected', pinned: true, shortcut: 'Alt+Super+K', showOnHold: false, canRefresh: true };
     const find = (items: MenuItem[], wanted: string) => items.find(({ id }) => id === wanted)!;
 
     it('has the content and the order of the panel of macOS', () => {
@@ -137,6 +137,13 @@ describe('trayMenu', () => {
             const lines = statusLines(status, now);
             expect(trayMenu({ ...state, lines }).filter(({ id, hidden }) => id.startsWith('line') && !hidden)).toHaveLength(lines.length);
         }
+    });
+
+    it('has a dot in the first line, which tells how the keyboard is', () => {
+        const of = (device: KeyboardStatus['device']) => connectionOf({ ...INITIAL_STATUS, device });
+        expect([of('connected'), of('searching'), of('stopped')]).toEqual(['connected', 'missing', 'missing']);
+        expect([of('permission-denied'), of('no-oryx'), of('unsupported')]).toEqual(['problem', 'problem', 'problem']);
+        expect(trayMenu({ ...state, connection: 'problem' }).flatMap(({ id, dot }) => (dot ? [[id, dot]] : []))).toEqual([['line-0', 'problem']]);
     });
 
     it('gives every item an id of its own', () => {

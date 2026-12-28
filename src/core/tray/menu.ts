@@ -1,3 +1,5 @@
+import type { Connection } from '../status.js';
+
 export type TrayAction = { type: 'pin' | 'show-on-hold' | 'preferences' | 'refresh' | 'quit' };
 
 export interface MenuItem {
@@ -9,12 +11,15 @@ export interface MenuItem {
     hidden?: boolean;
     /** Whether it is on, for the ones that can be. */
     on?: boolean;
+    /** Has a dot with the colour of how the keyboard is. */
+    dot?: Connection;
     action?: TrayAction;
 }
 
 export interface MenuState {
     /** How the keyboard is. */
     lines: readonly string[];
+    connection: Connection;
     pinned: boolean;
     /** The keys that pin it, or nothing. */
     shortcut: string;
@@ -29,7 +34,7 @@ const MAX_LINES = 3;
 export function trayMenu(state: MenuState): MenuItem[] {
     return [
         // Always the same ones: GNOME adds the new ones late, once the menu is open.
-        ...Array.from({ length: MAX_LINES }, (_, i): MenuItem => ({ id: `line-${i}`, label: state.lines[i] ?? '', enabled: false, hidden: i >= state.lines.length })),
+        ...Array.from({ length: MAX_LINES }, (_, i): MenuItem => ({ id: `line-${i}`, label: state.lines[i] ?? '', enabled: false, hidden: i >= state.lines.length, ...(i === 0 && { dot: state.connection }) })),
         separator('after-lines'),
         {
             id: 'pin',

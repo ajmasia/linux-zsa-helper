@@ -759,6 +759,21 @@ async function checkTray() {
     check('it has what the panel of macOS has', items().filter(({ visible }) => visible).map(textOf).join('|') ===
         'ZSA Technology Labs Voyager connected|Personal Settings, revision nlzDl9|Active layer: Main||Pin overlay|Show while a layer is active||Preferences…|Refresh Layout||Quit ZSA Helper');
     await screenshot('menu');
+    const dot = () => items()[0]._icon.gicon;
+    const green = dot();
+    check('the line of the keyboard has its dot, and no other line does', green && items().slice(1).every(one => !one._icon?.gicon));
+    GLib.file_set_contents(KEYBOARD, 'denied');
+    check('it changes while the keyboard cannot be read, with the menu open', await until(() => dot() !== green && textOf(items()[0]).startsWith('No permission')));
+    const orange = dot();
+    await wait(500);
+    await screenshot('menu-problem');
+    GLib.file_set_contents(KEYBOARD, 'none');
+    check('and when it is not connected', await until(() => dot() !== orange && textOf(items()[0]).startsWith('Looking')));
+    await wait(500);
+    await screenshot('menu-missing');
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    await until(() => textOf(items()[0]).endsWith('connected') && textOf(items()[2]) === 'Active layer: Main');
+    await wait(300);
 
     const waiting = () => Shell.WindowTracker.get_default().get_startup_sequences().filter(sequence => !sequence.get_completed()).length;
     await click(item('Pin overlay'));

@@ -1,4 +1,5 @@
 import GLib from 'gi://GLib';
+import type { Connection } from '../core/status.js';
 import type { MenuItem } from '../core/tray/menu.js';
 import Gio from '../lib/gio.js';
 
@@ -151,7 +152,15 @@ export class DBusMenu {
     }
 }
 
-function properties({ label, enabled, hidden = false, on }: MenuItem): Properties {
+/** The ones of GNOME that are seen on a light and on a dark menu. */
+const DOT_COLORS: Record<Connection, string> = { connected: '#2ec27e', missing: '#e01b24', problem: '#ff7800' };
+
+/** A picture, as the text of the menu has no colours. */
+function dotIcon(connection: Connection): Uint8Array {
+    return new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="18" fill="${DOT_COLORS[connection]}"/></svg>`);
+}
+
+function properties({ label, enabled, hidden = false, on, dot }: MenuItem): Properties {
     if (label === null) {
         return { type: new GLib.Variant('s', 'separator') };
     }
@@ -161,6 +170,7 @@ function properties({ label, enabled, hidden = false, on }: MenuItem): Propertie
         enabled: new GLib.Variant('b', enabled),
         visible: new GLib.Variant('b', !hidden),
         ...(on !== undefined && { 'toggle-type': new GLib.Variant('s', 'checkmark'), 'toggle-state': new GLib.Variant('i', on ? 1 : 0) }),
+        ...(dot && { 'icon-data': new GLib.Variant('ay', dotIcon(dot)) }),
     };
 }
 
@@ -170,6 +180,6 @@ function pick(all: Properties, names: readonly string[]): Properties {
 }
 
 /** Changes when what the desktop shows of the item does. */
-function signature({ label, enabled, hidden, on }: MenuItem): string {
-    return JSON.stringify([label, enabled, hidden, on]);
+function signature({ label, enabled, hidden, on, dot }: MenuItem): string {
+    return JSON.stringify([label, enabled, hidden, on, dot]);
 }

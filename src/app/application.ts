@@ -2,7 +2,7 @@ import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import { OverlayModel } from '../core/overlay/model.js';
 import type { OverlayState } from '../core/overlay/scene.js';
-import { shortcutKeys, statusLines } from '../core/status.js';
+import { connectionOf, shortcutKeys, statusLines } from '../core/status.js';
 import { layerToName, SteadyName } from '../core/tray/layer-name.js';
 import { trayMenu, type TrayAction } from '../core/tray/menu.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
@@ -79,6 +79,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             layer: style === 'icon' ? null : layer.current,
             menu: trayMenu({
                 lines,
+                connection: connectionOf(keyboard.status),
                 pinned: model.pinned,
                 shortcut: shortcutKeys(shortcut.status, acceleratorLabel),
                 showOnHold: settings.get_boolean('show-on-hold'),
