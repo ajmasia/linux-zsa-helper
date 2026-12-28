@@ -51,7 +51,7 @@
     <key name="screen" type="a{ss}">
       <default>{}</default>
       <summary>Screen</summary>
-      <description>The screen of the overlay: its connector, vendor, product, serial and name. Empty for the main one, which is also used while the chosen one is not connected.</description>
+      <description>The screen of the overlay: its connector, vendor, product, serial and name. Empty for the one in use, where the pointer is when the overlay appears. The connector “main screen” is for the main one, which is also used while the chosen one is not connected.</description>
     </key>
     <key name="keys-only" type="b">
       <default>false</default>

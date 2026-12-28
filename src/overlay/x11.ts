@@ -5,14 +5,30 @@ import type { Rect } from '../core/overlay/placement.js';
 /** Fields of the X11 protocol are padded to 4 bytes. */
 const padding = (length: number): number => (4 - (length % 4)) % 4;
 
+const CREATE_WINDOW = 1;
 const CHANGE_WINDOW_ATTRIBUTES = 2;
+const GET_WINDOW_ATTRIBUTES = 3;
+const DESTROY_WINDOW = 4;
+const MAP_WINDOW = 8;
 const CONFIGURE_WINDOW = 12;
 const INTERN_ATOM = 16;
+const CHANGE_PROPERTY = 18;
 const GET_PROPERTY = 20;
+const TRANSLATE_COORDINATES = 40;
 const GET_INPUT_FOCUS = 43;
+/** The ones that send an answer, or an error in its place. */
+const ANSWERED = [GET_WINDOW_ATTRIBUTES, INTERN_ATOM, GET_PROPERTY, TRANSLATE_COORDINATES];
 /** Any type, and more than any list of screens. */
 const ANY_TYPE = 0;
 const MAX_WORDS = 1024;
+/** The types of the properties. */
+const ATOM = 4;
+const CARDINAL = 6;
+const STRING = 31;
+/** A window that can be drawn, and one that is on the screen. */
+const INPUT_OUTPUT = 1;
+const VIEWABLE = 2;
+const ALL_WORKSPACES = 0xffffffff;
 const OVERRIDE_REDIRECT = 0x200;
 /** Value mask of ConfigureWindow: x, y, width, height and stacking mode. */
 const PLACE_AND_STACK = 0x4f;
@@ -20,7 +36,7 @@ const STACK_ABOVE = 0;
 
 /**
  * The X11 requests that GTK4 has no API for: taking a window out of the hands of the window
- * manager, placing it, and reading the free area of the screens. GJS cannot call Xlib, so they are written on the socket of the display.
+ * manager, placing it, showing one that cannot be seen, and reading the free area of the screens. GJS cannot call Xlib, so they are written on the socket of the display.
  */
 export class X11 {
     /** Kept, as its streams close with it. */
@@ -28,6 +44,8 @@ export class X11 {
     private readonly input: Gio.InputStream;
     private readonly output: Gio.OutputStream;
     private root = 0;
+    /** For the next window: each connection has its own range of numbers. */
+    private newId = 0;
     private readonly atoms = new Map<string, number>();
 
     /** Throws when the display cannot be reached. */
@@ -51,6 +69,43 @@ export class X11 {
     /** In X11 pixels, which are not the ones of GTK when it scales. */
     placeOnTop(window: number, x: number, y: number, width: number, height: number): void {
         this.request(CONFIGURE_WINDOW, [window, PLACE_AND_STACK, x, y, width, height, STACK_ABOVE]);
+        this.sync();
+    }
+
+    /**
+     * Shows a window of one pixel that is transparent, asks for no focus, and is in no list of windows. The window manager
+     * chooses its place.
+     */
+    showHiddenWindow(title: string): number {
+        const window = this.newId++;
+        // The place, the size and the class, in pairs of 16 bits, and the visual of the root window.
+        this.request(CREATE_WINDOW, [window, this.root, 0, 0x10001, INPUT_OUTPUT << 16, 0, 0]);
+        this.setProperty(window, 'WM_NAME', STRING, new TextEncoder().encode(title));
+        this.setProperty(window, '_NET_WM_WINDOW_OPACITY', CARDINAL, [0]);
+        // As if the user had never used it.
+        this.setProperty(window, '_NET_WM_USER_TIME', CARDINAL, [0]);
+        this.setProperty(window, '_NET_WM_DESKTOP', CARDINAL, [ALL_WORKSPACES]);
+        this.setProperty(window, '_NET_WM_STATE', ATOM, [this.atom('_NET_WM_STATE_SKIP_TASKBAR'), this.atom('_NET_WM_STATE_SKIP_PAGER')]);
+        // Only the field of the decorations is set, to none.
+        this.setProperty(window, '_MOTIF_WM_HINTS', this.atom('_MOTIF_WM_HINTS'), [2, 0, 0, 0, 0]);
+        this.request(MAP_WINDOW, [window]);
+        this.sync();
+        return window;
+    }
+
+    /** Where a window is, in X11 pixels, or null until the window manager has placed and shown it. */
+    placeOf(window: number): [x: number, y: number] | null {
+        this.request(GET_WINDOW_ATTRIBUTES, [window]);
+        if (this.answer()[26] !== VIEWABLE) {
+            return null;
+        }
+        this.request(TRANSLATE_COORDINATES, [window, this.root, 0]);
+        const view = viewOf(this.answer());
+        return [view.getInt16(12, true), view.getInt16(14, true)];
+    }
+
+    destroy(window: number): void {
+        this.request(DESTROY_WINDOW, [window]);
         this.sync();
     }
 
@@ -110,9 +165,19 @@ export class X11 {
         if (header[0] !== 1) {
             throw new Error(`The X11 display refused the connection: ${new TextDecoder().decode(rest.slice(0, header[1]))}`);
         }
+        this.newId = viewOf(rest).getUint32(4, true);
         // After the name of the vendor and the pixel formats.
         const vendor = viewOf(rest).getUint16(16, true);
         this.root = viewOf(rest).getUint32(32 + vendor + padding(vendor) + rest[21]! * 8, true);
+    }
+
+    /** Numbers of 32 bits, or text. */
+    private setProperty(window: number, name: string, type: number, value: number[] | Uint8Array): void {
+        const isText = value instanceof Uint8Array;
+        const bytes = isText ? value : new Uint8Array(new Uint32Array(value).buffer);
+        const words = new Uint8Array(bytes.length + padding(bytes.length));
+        words.set(bytes);
+        this.request(CHANGE_PROPERTY, [window, this.atom(name), type, isText ? 8 : 32, value.length, ...new Int32Array(words.buffer)]);
     }
 
     private request(opcode: number, values: number[]): void {
@@ -137,7 +202,7 @@ export class X11 {
             const start = this.read(32);
             if (start[0] === 0) {
                 error = new Error(`X11 error ${start[1]} in request ${start[10]}`);
-                if (start[10] === GET_PROPERTY || start[10] === INTERN_ATOM) {
+                if (ANSWERED.includes(start[10]!)) {
                     // No answer comes after it.
                     throw error;
                 }

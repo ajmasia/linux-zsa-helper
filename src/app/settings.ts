@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import type { Rules } from '../core/overlay/model.js';
-import { connectorFor, type ConnectedScreen, type Screen } from '../core/overlay/screens.js';
+import { connectorFor, type ChosenScreen, type ConnectedScreen, type Screen } from '../core/overlay/screens.js';
 import type { Place, Position } from '../core/overlay/placement.js';
 import type { QuietLayers } from '../core/overlay/quiet-layers.js';
 import type { Look } from '../core/overlay/scene.js';
@@ -37,7 +37,8 @@ export function lookOf(settings: Gio.Settings): Look {
 }
 
 export function placeOf(settings: Gio.Settings, connected: readonly ConnectedScreen[]): Place {
-    return { position: settings.get_string('position') as Position, connector: connectorFor(chosenScreen(settings), connected) };
+    const chosen = chosenScreen(settings);
+    return { position: settings.get_string('position') as Position, inUse: chosen === 'in-use', connector: connectorFor(chosen, connected) };
 }
 
 const PLACE_KEYS = ['position', 'screen'];
@@ -58,14 +59,20 @@ export function topBarOf(settings: Gio.Settings): TopBarStyle {
     return settings.get_string('top-bar') as TopBarStyle;
 }
 
-/** Null for the main one, whichever it is. */
-export function chosenScreen(settings: Gio.Settings): Screen | null {
+/** In the place of a connector, which has no spaces, for the main screen, whichever it is. */
+const MAIN = 'main screen';
+
+export function chosenScreen(settings: Gio.Settings): ChosenScreen {
     const { connector = '', vendor = '', product = '', serial = '', name = connector } = settings.get_value('screen').deepUnpack() as Partial<Screen>;
-    return connector ? { connector, vendor, product, serial, name } : null;
+    if (connector === MAIN) {
+        return 'main';
+    }
+    return connector ? { connector, vendor, product, serial, name } : 'in-use';
 }
 
-export function chooseScreen(settings: Gio.Settings, screen: Screen | null): void {
-    settings.set_value('screen', new GLib.Variant('a{ss}', { ...screen }));
+export function chooseScreen(settings: Gio.Settings, screen: ChosenScreen): void {
+    const value: Partial<Screen> = screen === 'in-use' ? {} : screen === 'main' ? { connector: MAIN } : { ...screen };
+    settings.set_value('screen', new GLib.Variant('a{ss}', value));
 }
 
 export function quietLayersOf(settings: Gio.Settings): QuietLayers {

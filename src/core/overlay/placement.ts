@@ -4,11 +4,13 @@ export type Position = (typeof POSITIONS)[number];
 /** Where the user wants the overlay. */
 export interface Place {
     position: Position;
-    /** The connector of the screen, such as `DP-1`; null for the main one. */
+    /** On the screen in use when it appears. */
+    inUse: boolean;
+    /** The connector of the screen, such as `DP-1`, also for when the one in use is not known; null for the main one. */
     connector: string | null;
 }
 
-export const DEFAULT_PLACE: Place = { position: 'bottom-center', connector: null };
+export const DEFAULT_PLACE: Place = { position: 'bottom-center', inUse: true, connector: null };
 
 interface Size {
     width: number;

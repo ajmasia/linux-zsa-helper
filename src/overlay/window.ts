@@ -7,6 +7,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import { areaAt, DEFAULT_PLACE, placeOverlay, type Rect } from '../core/overlay/placement.js';
 import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage, type Scene } from '../core/overlay/scene.js';
 import { drawScene, OVERLAY_SIZE, type Options } from './draw.js';
+import { PointerScreen } from './pointer-screen.js';
 import { X11 } from './x11.js';
 
 const FADE_MS = 120;
@@ -26,6 +27,9 @@ export class OverlayWindow {
     private scene: Scene | null = null;
     private look = DEFAULT_LOOK;
     private place = DEFAULT_PLACE;
+    /** Where the pointer was when it appeared; null if it could not be known. */
+    private screenInUse: string | null = null;
+    private readonly pointerScreen: PointerScreen;
     private settling = 0;
     private readonly followed = new WeakSet<GdkX11.X11Monitor>();
     private options: Options = { pressed: [], locks: NO_LOCKS, keysOnly: false };
@@ -54,6 +58,7 @@ export class OverlayWindow {
         this.x11.setOverrideRedirect(this.surface.get_xid());
         // The window manager may not tell that a frame of such a window is drawn, and GTK would wait for it for ever.
         this.surface.set_frame_sync_enabled(false);
+        this.pointerScreen = new PointerScreen(() => this.monitors(), () => this.surface.get_scale_factor(), this.x11);
         // GTK sets its own input region when it lays out the window.
         this.surface.connect('layout', () => this.letClicksThrough());
 
@@ -75,31 +80,54 @@ export class OverlayWindow {
     }
 
     update({ visible, scene, pressed, locks, look, place }: OverlayMessage): void {
-        const { scale, opacity } = this.look;
-        const moved = look.scale !== scale || place.position !== this.place.position || place.connector !== this.place.connector;
+        const before = { visible: this.visible, look: this.look, place: this.place };
+        this.visible = visible;
         this.look = look;
         this.place = place;
         this.scene = scene;
         this.options = { pressed, locks, keysOnly: look.keysOnly };
         this.area.queue_draw();
-        if (visible === this.visible) {
-            if (visible && moved) {
+        if (!visible) {
+            if (before.visible) {
+                this.pointerScreen.cancel();
+                this.fadeTo(0);
+            }
+            return;
+        }
+        // Until it is gone it stays where it was, also when it comes back while it fades out.
+        const appears = !before.visible && !this.window.visible;
+        if (place.inUse && (appears || !before.place.inUse)) {
+            this.pointerScreen.start(connector => {
+                this.screenInUse = connector;
+                this.show();
+            });
+        } else if (this.pointerScreen.searching && place.inUse) {
+            // It shows with all of this once the screen is known.
+        } else if (!before.visible || this.pointerScreen.searching) {
+            this.pointerScreen.cancel();
+            this.show();
+        } else {
+            if (look.scale !== before.look.scale || place.position !== before.place.position || place.inUse !== before.place.inUse || place.connector !== before.place.connector) {
                 this.move();
             }
-            if (!visible || look.opacity === opacity) {
-                return;
+            if (look.opacity !== before.look.opacity) {
+                this.fadeTo(look.opacity);
             }
         }
-        this.visible = visible;
+    }
+
+    private show(): void {
+        this.move();
+        // Not `present()`, which asks for the focus.
+        this.window.visible = true;
+        this.letClicksThrough();
+        this.fadeTo(this.look.opacity);
+    }
+
+    private fadeTo(opacity: number): void {
         this.fade.pause();
-        if (visible) {
-            this.move();
-            // Not `present()`, which asks for the focus.
-            this.window.visible = true;
-            this.letClicksThrough();
-        }
         this.fade.valueFrom = this.window.opacity;
-        this.fade.valueTo = visible ? look.opacity : 0;
+        this.fade.valueTo = opacity;
         this.fade.play();
     }
 
@@ -130,10 +158,11 @@ export class OverlayWindow {
         return Array.from({ length: monitors.get_n_items() }, (_, i) => monitors.get_item(i) as GdkX11.X11Monitor);
     }
 
-    /** To the place that the user chose, or to the main screen while that one is not connected. */
+    /** To the place that the user chose, or to the main screen while that one is not connected or known. */
     private move(): void {
         const monitors = this.monitors();
-        const monitor = monitors.find(({ connector }) => connector === this.place.connector) ?? this.display.get_primary_monitor() ?? monitors[0];
+        const wanted = (this.place.inUse ? this.screenInUse : null) ?? this.place.connector;
+        const monitor = monitors.find(({ connector }) => connector === wanted) ?? this.display.get_primary_monitor() ?? monitors[0];
         if (!monitor) {
             return;
         }

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The overlay shows on the screen in use, the one where the pointer is when it appears. The main screen, or always the same one, can still be chosen.
 - A button to go back to the default position and screen of the overlay. Status also tells the base layer and the version of the app.
 - Preferences in the order of the macOS app: General, Layers, Appearance and Status. Opacity and size are sliders, and the overlay shows while Appearance is in use. The Quit
   button only shows when the icon of the top bar is not there to quit the app.
