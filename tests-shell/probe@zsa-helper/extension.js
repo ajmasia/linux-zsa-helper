@@ -809,6 +809,20 @@ async function checkTray() {
     await wait(300);
     await click(item('Opacity and size…'));
     check('the menu brings the sliders to the front', await until(() => global.display.focus_window === sliders() && overlay()));
+    const told = () => new TextDecoder().decode(GLib.file_get_contents(`${OUT}/app.log`)[1]).split('\n').filter(line => line.startsWith('Size slider: ')).slice(-2);
+    check('the preferences tell the same size', await until(() => told().join() === 'Size slider: 70,Size slider: 70'));
+    await open();
+    await wait(300);
+    await click(item('Preferences…'));
+    await until(() => global.display.focus_window === windows()[0]);
+    await open();
+    await wait(300);
+    await click(item('Opacity and size…'));
+    await until(() => global.display.focus_window === sliders() && overlay());
+    windows()[0].delete(global.get_current_time());
+    await until(() => windows().length === 0);
+    await wait(500);
+    check('the overlay stays with the sliders when the preferences behind them close', overlay() && global.display.focus_window === sliders());
     GLib.file_set_contents(`${KEYBOARD}-slide`, 'Size\n1');
     await wait(500);
     for (const state of [Clutter.KeyState.PRESSED, Clutter.KeyState.RELEASED]) {
