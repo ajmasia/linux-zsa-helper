@@ -84,11 +84,13 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
                 }
             });
         };
+        let portalSeen = false;
         const watchPortal = Gio.bus_watch_name_on_connection(
             bus,
             PORTAL,
             Gio.BusNameWatcherFlags.AUTO_START,
             () => {
+                portalSeen = true;
                 if (this.mayAsk) {
                     this.ask();
                 } else {
@@ -97,8 +99,13 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
             },
             () => {
                 this.round++;
+                const { session } = this;
                 this.session = null;
                 this.setStatus({ state: 'unavailable' });
+                if (portalSeen) {
+                    portalSeen = false;
+                    void restartPortal(bus, session);
+                }
             },
         );
         this.watches = [watchEnd(BACKEND, () => this.onBackendGone()), watchEnd(DIALOG, () => (this.interrupted = true)), watchPortal];
@@ -257,6 +264,22 @@ export class GlobalShortcut extends Emitter<{ status: ShortcutStatus; activated:
             this.mayAsk = status.state === 'ready';
         }
         this.emit('status', status);
+    }
+}
+
+/**
+ * Nothing else may start the portal again; once it is back, it is asked. The process behind it does
+ * not notice that the portal ended: it would keep the keys for the old session, and not give them to a new one.
+ */
+async function restartPortal(bus: Gio.DBusConnection, session: string | null): Promise<void> {
+    if (session) {
+        await bus.call(BACKEND, session, 'org.freedesktop.impl.portal.Session', 'Close', null, null, Gio.DBusCallFlags.NO_AUTO_START, -1, null).catch(() => {});
+    }
+    try {
+        await bus.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'StartServiceByName',
+            new GLib.Variant('(su)', [PORTAL, 0]), null, Gio.DBusCallFlags.NONE, -1, null);
+    } catch (e) {
+        console.warn(`[zsa-helper] the portal did not start again: ${errorMessage(e)}`);
     }
 }
 

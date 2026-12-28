@@ -56,7 +56,9 @@ checks=(
     "overlay-1.75 overlay 1.75,1.75"
     "overlay-mixed overlay 1.75,1"
 )
-for name in ${2:-}; do
+# In one line, and nothing if it is blank.
+read -r -d '' -a wanted <<<"${2:-}" || true
+for name in "${wanted[@]}"; do
     if [[ " ${checks[*]%% *} " != *" $name "* ]]; then
         echo "There is no check called $name" >&2
         exit 1
@@ -65,7 +67,7 @@ done
 names=()
 for check in "${checks[@]}"; do
     read -r -a options <<<"$check"
-    [[ -z ${2:-} || " $2 " == *" ${options[0]} "* ]] || continue
+    ((${#wanted[@]} == 0)) || [[ " ${wanted[*]} " == *" ${options[0]} "* ]] || continue
     names+=("${options[0]}")
     # More at once make the computer too slow for their waits.
     (($(jobs -rp | wc -l) < 4)) || wait -n

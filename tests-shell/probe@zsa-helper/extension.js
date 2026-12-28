@@ -360,13 +360,17 @@ async function checkShortcut() {
     // The process that holds the keys, found on the bus of this shell: the one of the real session is never touched.
     const daemon = (method, name) => Gio.DBus.session.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
         new GLib.Variant('(s)', [name]), null, Gio.DBusCallFlags.NONE, -1, null).recursiveUnpack()[0];
-    const pid = daemon('GetConnectionUnixProcessID', 'org.freedesktop.impl.portal.desktop.gnome');
-    GLib.spawn_command_line_sync(`kill ${pid}`);
-    await wait(3000);
-    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
-    check('the keys go on working when the service of the desktop starts again', await until(() => !overlay()) && !dialog());
-    await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
-    await until(overlay);
+    const end = name => GLib.spawn_command_line_sync(`kill ${daemon('GetConnectionUnixProcessID', name)}`);
+    for (const name of ['org.freedesktop.impl.portal.desktop.gnome', 'org.freedesktop.portal.Desktop']) {
+        end(name);
+        await wait(3000);
+        await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+        check(`the keys go on working when ${name} ends`, await until(() => !overlay()) && !dialog());
+        await press(Clutter.KEY_Control_L, Clutter.KEY_F9);
+        await until(overlay);
+    }
+    end('org.gnome.ScreenSaver');
+    await wait(1000);
 
     // Not through the service of the screen saver: calling it would start it.
     Main.screenShield.activate(false);

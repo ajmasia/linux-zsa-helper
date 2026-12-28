@@ -123,7 +123,10 @@ function followScreenLock(onChange: (locked: boolean) => void): void {
     Gio.DBus.session.signal_subscribe(SCREEN_SAVER, SCREEN_SAVER, 'ActiveChanged', SCREEN_SAVER_PATH, null, Gio.DBusSignalFlags.NONE,
         (_bus, _sender, _path, _interface, _signal, details) => tell(details));
     // This also starts the service that sends the signal.
-    Gio.DBus.session.call(SCREEN_SAVER, SCREEN_SAVER_PATH, SCREEN_SAVER, 'GetActive', null, null, Gio.DBusCallFlags.NONE, -1, null)
-        .then(tell)
-        .catch(e => console.warn(`[zsa-helper] cannot know when the screen is locked: ${errorMessage(e)}`));
+    const ask = () =>
+        Gio.DBus.session.call(SCREEN_SAVER, SCREEN_SAVER_PATH, SCREEN_SAVER, 'GetActive', null, null, Gio.DBusCallFlags.NONE, -1, null)
+            .then(tell)
+            .catch(e => console.warn(`[zsa-helper] cannot know when the screen is locked: ${errorMessage(e)}`));
+    // Told at once if it is not running, and whenever it ends.
+    Gio.bus_watch_name_on_connection(Gio.DBus.session, SCREEN_SAVER, Gio.BusNameWatcherFlags.NONE, ask, ask);
 }
