@@ -10,7 +10,14 @@ const SCRIPT = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_from_ur
 
 /** It should never fail: enough to get over a one-off problem, and not to try for ever. */
 const MAX_RESTARTS = 3;
-const RESTART_DELAY_MS = 1000;
+
+export interface OverlayTimings {
+    restartDelayMs: number;
+    /** A process that ran this long was well: how it ends is a new problem. */
+    healthyMs: number;
+}
+
+const DEFAULT_TIMINGS: OverlayTimings = { restartDelayMs: 1000, healthyMs: 60_000 };
 
 /** Runs the process that draws the overlay, and tells it what to show. */
 export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
@@ -23,7 +30,10 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
     private restarts = 0;
     private timer = 0;
 
-    constructor(private readonly command: readonly string[] = ['gjs', '-m', SCRIPT]) {
+    constructor(
+        private readonly command: readonly string[] = ['gjs', '-m', SCRIPT],
+        private readonly timings = DEFAULT_TIMINGS,
+    ) {
         super();
     }
 
@@ -67,8 +77,10 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
 
     private async follow(process: Gio.Subprocess): Promise<void> {
         const output = new Gio.DataInputStream({ baseStream: process.get_stdout_pipe()! });
+        let readyAt = Infinity;
         const [line] = await output.read_line_async(GLib.PRIORITY_DEFAULT, null);
         if (process === this.process && line && new TextDecoder().decode(line) === READY_LINE) {
+            readyAt = GLib.get_monotonic_time();
             this.setStatus('ready');
             this.pending = this.state !== null;
             void this.write();
@@ -79,12 +91,15 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
             return;
         }
         this.process = null;
+        if (GLib.get_monotonic_time() - readyAt >= this.timings.healthyMs * 1000) {
+            this.restarts = 0;
+        }
         if (process.get_if_exited() && process.get_exit_status() === NO_DISPLAY_EXIT) {
             this.setStatus('no-display');
         } else if (this.restarts < MAX_RESTARTS) {
             this.restarts++;
             this.setStatus('starting');
-            this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESTART_DELAY_MS, () => {
+            this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this.timings.restartDelayMs, () => {
                 this.timer = 0;
                 this.start();
                 return GLib.SOURCE_REMOVE;

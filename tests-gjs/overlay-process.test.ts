@@ -38,6 +38,22 @@ describe('OverlayProcess', () => {
         overlay.stop();
     });
 
+    it('gives up on a process that keeps on ending', async () => {
+        const overlay = new OverlayProcess(['sh', '-c', 'echo ready; exit 1'], { restartDelayMs: 5, healthyMs: 60_000 });
+        overlay.start();
+        await waitFor(() => overlay.status === 'failed', 'giving up');
+        overlay.stop();
+    });
+
+    it('goes on starting one that ran well before ending', async () => {
+        const overlay = new OverlayProcess(['sh', '-c', 'echo ready; sleep 0.05; exit 1'], { restartDelayMs: 5, healthyMs: 20 });
+        let starts = 0;
+        overlay.on('status', status => (starts += status === 'ready' ? 1 : 0));
+        overlay.start();
+        await waitFor(() => starts > 5, 'more starts than the limit');
+        overlay.stop();
+    });
+
     it('says when there is no display, without trying again', async () => {
         const { overlay } = fake('exit 3');
         overlay.start();
