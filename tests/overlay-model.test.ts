@@ -32,7 +32,15 @@ function makeLayout(keys: Record<number, Record<number, Key>> = {}, navigators: 
 
 function setup(layout = makeLayout()) {
     const states: OverlayState[] = [];
-    const model = new OverlayModel(scheduler, state => states.push(state));
+    /** Without the ones that only change the lights. */
+    const layers: OverlayState[] = [];
+    const model = new OverlayModel(scheduler, state => {
+        const last = states.at(-1);
+        if (state.visible !== last?.visible || state.scene !== last.scene) {
+            layers.push(state);
+        }
+        states.push(state);
+    });
     const status = (change: Partial<KeyboardStatus>) =>
         model.setStatus(
             { ...INITIAL_STATUS, device: 'connected', ...change },
@@ -55,8 +63,8 @@ function setup(layout = makeLayout()) {
         report(layer);
     };
     /** What was told since the last time: the layer when it shows or changes, `null` when it hides. */
-    const seen = () => states.splice(0).map(({ visible, scene }) => (visible ? scene!.title : null));
-    return { model, states, status, report, press, release, rest, hold, letGo, seen };
+    const seen = () => layers.splice(0).map(({ visible, scene }) => (visible ? scene!.title : null));
+    return { model, states, layers, status, report, press, release, rest, hold, letGo, seen };
 }
 
 describe('OverlayModel', () => {
@@ -89,13 +97,13 @@ describe('OverlayModel', () => {
     });
 
     it('keeps the layer in sight while it hides, without flashing the base one', () => {
-        const { states, rest, hold, letGo } = setup();
+        const { layers, rest, hold, letGo } = setup();
         rest(0);
         hold(3);
         vi.advanceTimersByTime(200);
         letGo(0);
         vi.advanceTimersByTime(1000);
-        expect(states.map(({ visible, scene }) => [visible, scene?.title])).toEqual([[true, 'Symbols'], [false, 'Symbols']]);
+        expect(layers.map(({ visible, scene }) => [visible, scene?.title])).toEqual([[true, 'Symbols'], [false, 'Symbols']]);
     });
 
     it('stays when a layer comes back before it hides', () => {
@@ -270,5 +278,110 @@ describe('OverlayModel', () => {
         const { labels } = states.at(-1)!.scene!;
         expect(labels[LETTER_INDEX]).toMatchObject({ main: 'B', inherited: true });
         expect(labels[0]).toMatchObject({ main: 'Esc', inherited: true });
+    });
+
+    describe('lights', () => {
+        const LAYER_KEY_INDEX = 24;
+
+        /** The overlay showing the layer 3, held. */
+        function showing(layout = makeLayout()) {
+            const all = setup(layout);
+            all.rest(0);
+            all.hold(3);
+            vi.advanceTimersByTime(1000);
+            const pressed = () => all.states.at(-1)?.pressed;
+            return { ...all, pressed };
+        }
+
+        it('lights up the keys that are down', () => {
+            const { press, release, pressed } = showing();
+            expect(pressed()).toEqual([LAYER_KEY_INDEX]);
+            press();
+            expect(pressed()).toEqual([LAYER_KEY_INDEX, LETTER_INDEX]);
+            release();
+            expect(pressed()).toEqual([LAYER_KEY_INDEX]);
+        });
+
+        it('tells nothing of the keys while it is hidden', () => {
+            const { states, press, release, letGo } = showing();
+            press();
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(states.at(-1)).toMatchObject({ visible: false, pressed: [] });
+            const count = states.length;
+            release();
+            press();
+            expect(states.length).toBe(count);
+        });
+
+        it('tells nothing of the keys when it is switched off', () => {
+            const { model, states, press, pressed } = showing();
+            model.setLightKeys(false);
+            expect(pressed()).toEqual([]);
+            const count = states.length;
+            press();
+            expect(states.length).toBe(count);
+            model.setLightKeys(true);
+            expect(pressed()).toEqual([LAYER_KEY_INDEX, LETTER_INDEX]);
+        });
+
+        it('forgets the keys when the keyboard goes away', () => {
+            const { status, press, hold, rest, pressed } = showing();
+            press();
+            status({ device: 'searching', layer: null });
+            rest(0);
+            vi.advanceTimersByTime(1000);
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(pressed()).toEqual([LAYER_KEY_INDEX]);
+        });
+
+        it('forgets the keys after suspending, as their release may be lost', () => {
+            const { model, press, letGo, rest, hold, pressed, seen } = showing();
+            press();
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            model.forgetKeys();
+            hold(3);
+            vi.advanceTimersByTime(1000);
+            expect(pressed()).toEqual([LAYER_KEY_INDEX]);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            seen();
+            // The base changes again: no key counts as held for ever.
+            rest(2);
+            expect(seen()).toEqual([]);
+        });
+
+        it('goes on showing a layer that is held while the computer wakes up', () => {
+            const { model, letGo, seen } = showing();
+            seen();
+            model.forgetKeys();
+            vi.advanceTimersByTime(5000);
+            expect(seen()).toEqual([]);
+            letGo(0);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('tells the locks only when they change', () => {
+            const { model, states } = showing();
+            const count = states.length;
+            model.setLocks({ caps: true, num: false });
+            model.setLocks({ caps: true, num: false });
+            expect(states.length).toBe(count + 1);
+            expect(states.at(-1)!.locks).toEqual({ caps: true, num: false });
+        });
+
+        it('lights up a Navigator while its layer is on', () => {
+            const navigators: Navigator[] = [{ side: 'right', kind: 'trackpad', automouseLayer: 3 }];
+            const { states, rest, report } = setup(makeLayout({}, navigators));
+            rest(0);
+            report(3);
+            vi.advanceTimersByTime(1000);
+            expect(states.at(-1)!.scene!.navigators).toEqual([{ side: 'right', active: true }]);
+            report(2);
+            expect(states.at(-1)!.scene!.navigators).toEqual([{ side: 'right', active: false }]);
+        });
     });
 });

@@ -3,8 +3,8 @@ import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkX11 from 'gi://GdkX11?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
-import type { OverlayState, Scene } from '../core/overlay/scene.js';
-import { drawScene, OVERLAY_SIZE } from './draw.js';
+import { NO_LOCKS, type OverlayState, type Scene } from '../core/overlay/scene.js';
+import { drawScene, OVERLAY_SIZE, type Lights } from './draw.js';
 import { X11 } from './x11.js';
 
 const FADE_MS = 120;
@@ -23,6 +23,7 @@ export class OverlayWindow {
     private readonly x11 = new X11();
     private readonly fade: Adw.TimedAnimation;
     private scene: Scene | null = null;
+    private lights: Lights = { pressed: [], locks: NO_LOCKS };
     private visible = false;
 
     constructor(private readonly display: GdkX11.X11Display) {
@@ -36,7 +37,7 @@ export class OverlayWindow {
             if (this.scene) {
                 const scale = width / OVERLAY_SIZE.width;
                 cr.scale(scale, scale);
-                drawScene(cr, this.scene, text => this.area.create_pango_layout(text));
+                drawScene(cr, this.scene, this.lights, text => this.area.create_pango_layout(text));
             }
             cr.$dispose();
         });
@@ -66,8 +67,9 @@ export class OverlayWindow {
         this.surface.connect('notify::scale-factor', place);
     }
 
-    update({ visible, scene }: OverlayState): void {
+    update({ visible, scene, pressed, locks }: OverlayState): void {
         this.scene = scene;
+        this.lights = { pressed, locks };
         this.area.queue_draw();
         if (visible === this.visible) {
             return;

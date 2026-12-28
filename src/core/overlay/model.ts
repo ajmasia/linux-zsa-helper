@@ -4,7 +4,7 @@ import type { Layout } from '../layout/model.js';
 import type { Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
-import { sceneFor, type OverlayState } from './scene.js';
+import { NO_LOCKS, sceneFor, type LockState, type OverlayState, type Scene } from './scene.js';
 import { LayerVisibility } from './visibility.js';
 
 /** A key of the keyboard going down or up, by its place in the matrix. */
@@ -27,7 +27,12 @@ export class OverlayModel {
     private layout: Layout | null = null;
     private layer: number | null = null;
     private shown: ActiveLayer | null = null;
+    private scene: Scene | null = null;
     private visible = false;
+    private lightKeys = true;
+    private locks = NO_LOCKS;
+    /** The lights told last, to tell only what changes. */
+    private lights = '';
 
     constructor(
         scheduler: Scheduler,
@@ -53,7 +58,18 @@ export class OverlayModel {
         this.update();
     }
 
-    /** Key presses only tell when the keyboard rests: they are not kept. */
+    /** Whether pressed keys light up. */
+    setLightKeys(lightKeys: boolean): void {
+        this.lightKeys = lightKeys;
+        this.refresh();
+    }
+
+    setLocks(locks: LockState): void {
+        this.locks = locks;
+        this.refresh();
+    }
+
+    /** Only the keys held right now are known: they tell when the keyboard rests, and light up. */
     handleKey({ row, col, down }: KeyEvent): void {
         const id = `${row},${col}`;
         if (down) {
@@ -61,6 +77,12 @@ export class OverlayModel {
         } else {
             this.baseLayer.keyUp(id);
         }
+        this.update();
+    }
+
+    /** After suspending, as the keys let go meanwhile would stay lit. */
+    forgetKeys(): void {
+        this.baseLayer.forgetKeys();
         this.update();
     }
 
@@ -88,6 +110,14 @@ export class OverlayModel {
         return { layout: this.layout, layer: this.layer ?? base, base };
     }
 
+    /** The places of the keys held right now, in the order of `VOYAGER_KEYS`. */
+    private pressedKeys(): number[] {
+        return [...this.baseLayer.pressed].flatMap(id => {
+            const [row, col] = id.split(',').map(Number);
+            return matrixToOryxIndex(row!, col!) ?? [];
+        });
+    }
+
     private update(): void {
         const active = this.activeLayer();
         if (!active || active.layer === active.base) {
@@ -107,14 +137,19 @@ export class OverlayModel {
         const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.base !== shown.base);
         // While hidden or about to hide it keeps the last layer, so the base one never flashes.
         const redraw = visible && !leaving && changed;
-        if (!redraw && visible === this.visible) {
-            return;
-        }
         if (redraw) {
             this.shown = active;
+            this.scene = sceneFor(active.layout, active.layer, active.base);
+        }
+        // While hidden there is nothing to light up, and nothing to tell.
+        const pressed = visible && this.lightKeys ? this.pressedKeys() : [];
+        const lights = visible ? JSON.stringify([pressed, this.locks]) : '';
+        if (!redraw && visible === this.visible && lights === this.lights) {
+            return;
         }
         this.visible = visible;
-        this.onChange({ visible, scene: this.shown && sceneFor(this.shown.layout, this.shown.layer, this.shown.base) });
+        this.lights = lights;
+        this.onChange({ visible, scene: this.scene, pressed, locks: this.locks });
     }
 }
 

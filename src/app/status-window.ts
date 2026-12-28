@@ -1,4 +1,5 @@
 import Adw from 'gi://Adw?version=1';
+import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk?version=4.0';
 import { describeOverlay, describeStatus, type KeyboardStatus, type LayoutStatus, type OverlayStatus, type StatusLevel } from '../core/status.js';
 
@@ -18,7 +19,7 @@ export class StatusWindow {
     });
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
 
-    constructor(application: Adw.Application) {
+    constructor(application: Adw.Application, settings: Gio.Settings) {
         const header = new Adw.HeaderBar();
         header.pack_start(new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' }));
 
@@ -32,6 +33,11 @@ export class StatusWindow {
 
         const page = new Adw.PreferencesPage();
         page.add(this.group);
+        const overlay = new Adw.PreferencesGroup({ title: 'Overlay' });
+        const lightKeys = new Adw.SwitchRow({ title: 'Light up pressed keys', subtitle: 'Key presses are never saved or sent, but while the overlay is visible other X11 apps could see which keys are lit' });
+        settings.bind('light-pressed-keys', lightKeys, 'active', Gio.SettingsBindFlags.DEFAULT);
+        overlay.add(lightKeys);
+        page.add(overlay);
 
         const view = new Adw.ToolbarView({ content: page });
         view.add_top_bar(header);
@@ -41,7 +47,7 @@ export class StatusWindow {
             title: 'ZSA Helper',
             content: view,
             defaultWidth: 560,
-            defaultHeight: 620,
+            defaultHeight: 720,
             hideOnClose: true,
         });
     }

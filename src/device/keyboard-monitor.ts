@@ -4,7 +4,7 @@ import { INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../core/status.j
 import { VoyagerDevice, type DeviceState, type VoyagerDeviceOptions } from './voyager-device.js';
 
 /** Follows the keyboard and keeps its status up to date, for the window to show. */
-export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent }> {
+export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent; resume: null }> {
     private readonly device: VoyagerDevice;
     private current = INITIAL_STATUS;
 
@@ -17,6 +17,7 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: Ke
         this.device.on('layer', layer => this.update({ layer }));
         this.device.on('keydown', place => this.onPress({ ...place, down: true }));
         this.device.on('keyup', place => this.onPress({ ...place, down: false }));
+        this.device.on('resume', () => this.emit('resume', null));
         this.device.on('warning', lastError => {
             console.warn(`[zsa-helper] ${lastError}`);
             this.update({ lastError });

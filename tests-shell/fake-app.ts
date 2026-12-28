@@ -1,6 +1,6 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
 // none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
-// holds the key of a layer and `release` lets it go.
+// holds the key of a layer and `release` lets it go. `suspend` loses the release of a letter.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -11,6 +11,11 @@ import { FakeEnvironment, report, VOYAGER } from '../tests-gjs/fake-keyboard.js'
 import { FakeApi, MemoryStore } from '../tests-gjs/fake-layouts.js';
 
 const file = GLib.getenv('ZSA_FAKE_KEYBOARD')!;
+// A keyboard with Caps Lock on.
+const lightsDir = GLib.dir_make_tmp('zsa-helper-leds-XXXXXX');
+GLib.mkdir_with_parents(`${lightsDir}/input1::capslock`, 0o700);
+GLib.file_set_contents(`${lightsDir}/input1::capslock/brightness`, '1\n');
+
 const environment = new FakeEnvironment();
 const api = new FakeApi();
 let state = '';
@@ -25,6 +30,15 @@ function follow(): boolean {
             // The firmware sends the column first, and tells the key before the layer.
             environment.last.push(report(held ? 0x06 : 0x07, 0, 5, 0xfe));
             environment.last.push(report(0x05, held ? 1 : 0, 0xfe));
+        }
+    } else if (wanted === 'suspend') {
+        if (wanted !== state) {
+            state = wanted;
+            environment.last.push(report(0x06, 1, 1, 0xfe));
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+                environment.resume!();
+                return GLib.SOURCE_REMOVE;
+            });
         }
     } else if (wanted !== state) {
         state = wanted;
@@ -49,6 +63,7 @@ follow();
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, follow);
 
 const application = createApplication({
+    lightsDir,
     keyboard: { environment, timings: { retryDelaysMs: [100], hotplugSettleMs: 20 } },
     layouts: new LayoutService({ api, cache: new MemoryStore(), keymapp: async () => null }),
 });

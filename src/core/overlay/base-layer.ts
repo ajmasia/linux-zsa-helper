@@ -15,7 +15,7 @@ export class BaseLayerTracker {
     /** A key that ends a one-shot layer has been pressed since the layer was turned on. */
     private layerUsed = false;
     /** Only the ones held right now, to know when there are none. */
-    private readonly pressed = new Set<string>();
+    readonly pressed = new Set<string>();
     private autoMouse: ReadonlySet<number> = new Set();
     private oneShot: ReadonlySet<number> = new Set();
 
@@ -64,6 +64,14 @@ export class BaseLayerTracker {
     keyUp(id: string): void {
         this.pressed.delete(id);
         this.settle();
+    }
+
+    /**
+     * For when releases may have been lost: otherwise those keys would count as held for ever. The
+     * key of the layer may still be held, so only what the keyboard reports next can change the base.
+     */
+    forgetKeys(): void {
+        this.pressed.clear();
     }
 
     /** Another keyboard, or the same one after losing its power, starts from scratch. */

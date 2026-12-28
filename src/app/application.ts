@@ -3,10 +3,12 @@ import Gio from 'gi://Gio';
 import { OverlayModel } from '../core/overlay/model.js';
 import { KeyboardMonitor } from '../device/keyboard-monitor.js';
 import type { VoyagerDeviceOptions } from '../device/voyager-device.js';
+import { LockLights } from '../device/lock-lights.js';
 import { LayoutMonitor } from '../layout/layout-monitor.js';
 import type { LayoutService } from '../layout/layout-service.js';
 import { glibScheduler } from '../lib/scheduler.js';
 import { OverlayProcess } from './overlay-process.js';
+import { openSettings } from './settings.js';
 import { StatusWindow } from './status-window.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
@@ -15,18 +17,25 @@ export const APP_ID = 'dev.ajmasia.ZsaHelper';
 export interface ApplicationOptions {
     keyboard?: VoyagerDeviceOptions;
     layouts?: LayoutService;
+    /** Where the lights of the keyboards are. */
+    lightsDir?: string;
 }
 
 /**
  * Builds the app. It runs in the background, with or without its window; starting it again shows
  * the window of the one already running.
  */
-export function createApplication({ keyboard: options, layouts: service }: ApplicationOptions = {}): Adw.Application {
+export function createApplication({ keyboard: options, layouts: service, lightsDir }: ApplicationOptions = {}): Adw.Application {
     const application = new Adw.Application({ applicationId: APP_ID });
     const keyboard = new KeyboardMonitor(options);
     const layouts = new LayoutMonitor(service);
     const overlay = new OverlayProcess();
-    const model = new OverlayModel(glibScheduler, state => overlay.show(state));
+    const settings = openSettings();
+    const locks = new LockLights(state => model.setLocks(state), lightsDir);
+    const model = new OverlayModel(glibScheduler, state => {
+        overlay.show(state);
+        locks.follow(state.visible);
+    });
     let window: StatusWindow | null = null;
     const showStatus = () => window?.show(keyboard.status, layouts.status, overlay.status);
 
@@ -52,6 +61,7 @@ export function createApplication({ keyboard: options, layouts: service }: Appli
             update();
         });
         keyboard.on('press', event => model.handleKey(event));
+        keyboard.on('resume', () => model.forgetKeys());
         layouts.on('status', update);
         overlay.on('status', showStatus);
         Gio.NetworkMonitor.get_default().connect('network-changed', (_monitor, available) => {
@@ -59,12 +69,15 @@ export function createApplication({ keyboard: options, layouts: service }: Appli
                 layouts.retry();
             }
         });
+        const lightKeys = () => model.setLightKeys(settings.get_boolean('light-pressed-keys'));
+        settings.connect('changed::light-pressed-keys', lightKeys);
+        lightKeys();
         overlay.start();
         keyboard.start();
     });
     application.connect('activate', () => {
         if (!window) {
-            window = new StatusWindow(application);
+            window = new StatusWindow(application, settings);
             showStatus();
         }
         window.present();
@@ -73,6 +86,7 @@ export function createApplication({ keyboard: options, layouts: service }: Appli
         keyboard.stop();
         layouts.stop();
         model.stop();
+        locks.follow(false);
         overlay.stop();
     });
     return application;
