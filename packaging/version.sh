@@ -5,10 +5,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)"
-# The code of a release comes without its history, and the folder may be inside another repository.
-if [[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$(pwd -P)" ]] && ! git tag --points-at HEAD | grep -qxF "v$version"; then
-    mark='~'
-    [[ -z "$(git tag --list "v$version")" ]] || mark='+'
-    version+="${mark}dev$(git rev-list --count HEAD)"
+# The code of a release comes without its history. With it, a failure of git ends the build: the number of a release
+# in a package for trying would keep the next ones, and the release itself, from replacing it.
+if [[ -e .git ]]; then
+    tags="$(git tag --points-at HEAD)"
+    if ! grep -qxF "v$version" <<<"$tags"; then
+        released="$(git tag --list "v$version")"
+        commits="$(git rev-list --count HEAD)"
+        [[ "$(git rev-parse --is-shallow-repository)" == false ]] || echo 'Part of the history is missing, so the number of the version is too low' >&2
+        version+="${released:+"+"}"
+        [[ -n $released ]] || version+='~'
+        version+="dev$commits"
+    fi
 fi
 echo "$version"

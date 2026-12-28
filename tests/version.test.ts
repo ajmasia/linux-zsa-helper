@@ -8,7 +8,7 @@ let folder: string;
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@localhost', ...args], { cwd: folder, env, stdio: 'pipe' });
 const commit = () => git('commit', '--allow-empty', '-m', 'test');
-const version = (root = folder) => execFileSync(join(root, 'packaging/version.sh'), { env, encoding: 'utf8' }).trim();
+const version = (root = folder) => execFileSync(join(root, 'packaging/version.sh'), { env, encoding: 'utf8', stdio: 'pipe' }).trim();
 
 function writeCode(root: string): void {
     mkdirSync(join(root, 'packaging'), { recursive: true });
@@ -32,6 +32,13 @@ it('grows with each commit, before and after the release', () => {
     expect(version()).toBe('0.1.0');
     commit();
     expect(version()).toBe('0.1.0+dev3');
+});
+
+it('fails with git, instead of telling the one of the release', () => {
+    git('init');
+    commit();
+    writeFileSync(join(folder, '.git/HEAD'), 'broken');
+    expect(() => version()).toThrow();
 });
 
 it('is the one of the release without its history, also inside another repository', () => {
