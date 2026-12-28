@@ -91,7 +91,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     };
     const preferences = () => {
         if (!window) {
-            window = new PreferencesWindow(application, settings, autostart, screens);
+            window = new PreferencesWindow(application, settings, autostart, screens, open => model.holdPreview(open));
             showStatus();
         }
         return window;

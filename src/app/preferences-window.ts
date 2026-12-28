@@ -17,7 +17,8 @@ import { screenChoices, type ScreenChoice } from '../core/overlay/screens.js';
 import { errorMessage } from '../lib/errors.js';
 import type { Autostart } from './autostart.js';
 import { ChoiceRow } from './choice-row.js';
-import { LayersRow } from './layers-row.js';
+import { LayersGroup } from './layers-group.js';
+import { percentRow } from './percent-row.js';
 import type { Screens } from './screens.js';
 import { chooseScreen, chosenScreen, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
 
@@ -65,7 +66,9 @@ export class PreferencesWindow {
     });
     private readonly shortcut = new Adw.ActionRow({ title: 'Pin the overlay', useMarkup: false });
     private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
-    private readonly layers: LayersRow;
+    private readonly layers: LayersGroup;
+    private readonly stack = new Adw.ViewStack();
+    private readonly quit = new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' });
     private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
     private readonly topBar = new ChoiceRow('Show', index => this.settings.set_string('top-bar', TOP_BAR_STYLES[index]!));
     private readonly rows: { row: Adw.ActionRow; image: Gtk.Image }[] = [];
@@ -75,6 +78,8 @@ export class PreferencesWindow {
         private readonly settings: Gio.Settings,
         private readonly autostart: Autostart,
         private readonly screens: Screens,
+        /** Whether what changes the overlay is in use, to show it meanwhile. */
+        onAppearance: (open: boolean) => void,
     ) {
         this.group.headerSuffix = new Gtk.Button({
             iconName: 'view-refresh-symbolic',
@@ -84,20 +89,22 @@ export class PreferencesWindow {
             cssClasses: ['flat'],
         });
         this.shortcut.add_suffix(this.shortcutButton);
-        this.layers = new LayersRow(settings);
+        this.layers = new LayersGroup(settings);
 
-        const stack = new Adw.ViewStack();
+        const { stack } = this;
         const add = (name: string, title: string, iconName: string, groups: Adw.PreferencesGroup[]) => {
             const page = new Adw.PreferencesPage();
             groups.forEach(group => page.add(group));
             stack.add_titled_with_icon(page, name, title, iconName);
         };
+        // The tabs, and what is in them, in the order of the macOS app.
+        add('general', 'General', 'preferences-system-symbolic', [this.loginGroup(), this.overlayGroup()]);
+        add('layers', 'Layers', 'view-dual-symbolic', [this.layers.group]);
+        add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.lookGroup(), this.placeGroup(), this.topBarGroup()]);
         add('status', 'Status', 'dialog-information-symbolic', [this.group]);
-        add('general', 'General', 'input-keyboard-symbolic', [this.pinGroup(), this.holdGroup(), this.topBarGroup(), this.loginGroup()]);
-        add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.placeGroup(), this.styleGroup(), this.keysGroup()]);
 
         const header = new Adw.HeaderBar({ titleWidget: new Adw.ViewSwitcher({ stack, policy: Adw.ViewSwitcherPolicy.WIDE }) });
-        header.pack_start(new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' }));
+        header.pack_start(this.quit);
         const view = new Adw.ToolbarView({ content: stack });
         view.add_top_bar(header);
 
@@ -109,16 +116,16 @@ export class PreferencesWindow {
             defaultHeight: 680,
             hideOnClose: true,
         });
+        // Not only on the screen: a minimized window counts as visible, and what is typed in other apps would light up.
+        const tell = () => onAppearance(this.window.visible && this.window.isActive && stack.visibleChildName === 'appearance');
+        this.window.connect('notify::visible', tell);
+        this.window.connect('notify::is-active', tell);
+        stack.connect('notify::visible-child-name', tell);
     }
 
-    private pinGroup(): Adw.PreferencesGroup {
-        const group = new Adw.PreferencesGroup({ title: 'Shortcut' });
+    private overlayGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Overlay' });
         group.add(this.shortcut);
-        return group;
-    }
-
-    private holdGroup(): Adw.PreferencesGroup {
-        const group = new Adw.PreferencesGroup({ title: 'Show on Its Own', description: 'The shortcut shows every layer, whatever is chosen here.' });
         group.add(this.switchRow('show-on-hold', 'Show while a layer is held'));
         for (const [key, title, subtitle] of DELAYS) {
             const row = Adw.SpinRow.new_with_range(0, 1000, 50);
@@ -137,8 +144,6 @@ export class PreferencesWindow {
             this.settings.bind('show-on-hold', row, 'sensitive', Gio.SettingsBindFlags.GET);
             group.add(row);
         }
-        this.settings.bind('show-on-hold', this.layers.row, 'sensitive', Gio.SettingsBindFlags.GET);
-        group.add(this.layers.row);
         return group;
     }
 
@@ -205,24 +210,11 @@ export class PreferencesWindow {
         return group;
     }
 
-    private styleGroup(): Adw.PreferencesGroup {
-        const group = new Adw.PreferencesGroup({ title: 'Style', description: 'Pin the overlay to see the changes.' });
+    private lookGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Overlay', description: 'It stays on the screen while this page is in use, and never grows beyond the screen.' });
+        group.add(percentRow(this.settings, 'opacity', 'Opacity', 0.3, 1));
+        group.add(percentRow(this.settings, 'scale', 'Size', 0.5, 2));
         group.add(this.switchRow('keys-only', 'Show keys only', 'Without the panel behind them'));
-        for (const [key, title, min, max, step, digits] of [
-            ['opacity', 'Opacity', 0.3, 1, 0.05, 2],
-            ['scale', 'Size', 0.5, 2, 0.1, 1],
-        ] as const) {
-            const row = Adw.SpinRow.new_with_range(min, max, step);
-            row.title = title;
-            row.digits = digits;
-            this.settings.bind(key, row, 'value', Gio.SettingsBindFlags.DEFAULT);
-            group.add(row);
-        }
-        return group;
-    }
-
-    private keysGroup(): Adw.PreferencesGroup {
-        const group = new Adw.PreferencesGroup({ title: 'Keys' });
         group.add(this.switchRow('light-pressed-keys', 'Light up pressed keys',
             'Key presses are never saved or sent, but other X11 apps could see the lit keys. While the overlay is pinned, that is all you type, passwords too'));
         return group;
@@ -236,6 +228,8 @@ export class PreferencesWindow {
 
     show(keyboard: KeyboardStatus, layout: LayoutStatus, overlay: OverlayStatus, shortcut: ShortcutStatus, tray: TrayStatus): void {
         this.shortcut.subtitle = describeShortcut(shortcut, acceleratorLabel);
+        // Its menu can quit the app too, and it always is at hand.
+        this.quit.visible = tray === 'hidden' || tray === 'unavailable';
         this.topBar.row.subtitle = tray === 'unavailable'
             ? 'GNOME only shows it with the extension “AppIndicator and KStatusNotifierItem Support”'
             : '';

@@ -101,6 +101,7 @@ async function checkWindow() {
     GLib.file_set_contents(KEYBOARD, 'none');
     const app = launch();
     check('the window opens', await until(() => windows().length === 1, 10000));
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'status');
     for (const state of ['none', 'voyager', 'flashed', 'denied', 'moonlander']) {
         GLib.file_set_contents(KEYBOARD, state);
         await wait(700);
@@ -415,12 +416,40 @@ async function checkPreferences() {
     check('nor does it when it is already running', !again.running && windows().length === 0);
     launch();
     check('opening it shows the window', await until(() => windows().length === 1, 8000));
-    for (const page of ['status', 'general', 'appearance']) {
+    check('it has the tabs of macOS, in its order', await until(() => written('app', 'Tabs: General, Layers, Appearance, Status') > 0));
+    // There is no extension for the icon here.
+    check('it can quit the app, as there is no icon in the top bar', await until(() => written('app', 'Quit: shown') > 0));
+    for (const page of ['general', 'layers', 'status', 'appearance']) {
+        check(`the overlay is hidden before the page ${page}`, !overlay());
         GLib.file_set_contents(`${KEYBOARD}-page`, page);
         await wait(700);
         await screenshot(page);
     }
-    windows()[0].delete(global.get_current_time());
+    check('it shows with the page of its look', await until(overlay));
+    const slide = async (title, value) => {
+        GLib.file_set_contents(`${KEYBOARD}-slide`, `${title}\n${value}`);
+        await wait(500);
+    };
+    await slide('Size', 0.7);
+    check('the slider changes its size at once', near(overlay().get_frame_rect().width, OVERLAY_SIZE.width * 0.7));
+    await slide('Size', 1);
+    const settings = windows()[0];
+    settings.minimize();
+    check('it goes when the window is minimized', await until(() => !overlay(), 2000));
+    settings.unminimize();
+    settings.activate(global.get_current_time());
+    check('and comes back with it', await until(overlay));
+    const target = openTarget('wayland');
+    const other = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    await until(() => other.get_compositor_private()?.mapped);
+    await wait(700);
+    other.activate(global.get_current_time());
+    check('it goes while another app is in use', await until(() => global.display.focus_window === other && !overlay(), 2000));
+    settings.activate(global.get_current_time());
+    await until(overlay);
+    target.force_exit();
+    settings.delete(global.get_current_time());
+    check('and goes with the window', await until(() => !overlay()));
 
     const hold = async () => {
         GLib.file_set_contents(KEYBOARD, 'hold');
@@ -470,7 +499,6 @@ async function checkPreferences() {
         await wait(500);
     };
     await turn('Nav');
-    check('the window tells the quiet layers', await until(() => written('app', 'Layers: All of them show the overlay but Nav') > 0));
     check('a quiet layer does not show the overlay', !await hold());
     await turn('Nav');
     check('it shows once the layer is not quiet', await until(overlay, 2000));
@@ -650,7 +678,7 @@ async function checkTray() {
     GLib.file_set_contents(KEYBOARD, 'none');
     const app = launch();
     await until(() => windows().length === 1, 10000);
-    GLib.file_set_contents(`${KEYBOARD}-page`, 'general');
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'appearance');
     check('without the extension, the window tells what is missing', await until(missed) && !icon());
     await wait(500);
     await screenshot('missing');
@@ -664,6 +692,8 @@ async function checkTray() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     check('it is not once the keyboard is connected', await until(() => drawn() === `${APP_ID}-symbolic`));
     check('it is alone', label() === '');
+    const quits = () => new TextDecoder().decode(GLib.file_get_contents(`${OUT}/app.log`)[1]).split('\n').filter(line => line.startsWith('Quit: ')).at(-1);
+    check('the window has no Quit button, as the icon has it', await until(() => quits() === 'Quit: not shown'));
     await wait(700);
     await screenshot('connected');
 
@@ -775,6 +805,7 @@ async function checkTray() {
 
     await choose('Nothing');
     check('it can be hidden', await until(() => !icon()) && app.running);
+    check('the window gets its Quit button', await until(() => quits() === 'Quit: shown'));
     await choose('Icon');
     check('and shown again', await until(icon));
     const before = missed();
