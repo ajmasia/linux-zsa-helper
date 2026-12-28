@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="dev.ajmasia.ZsaHelper" path="/dev/ajmasia/ZsaHelper/">
+    <key name="light-pressed-keys" type="b">
+      <default>true</default>
+      <summary>Light up pressed keys</summary>
+      <description>Light up each key on the overlay while it is pressed.</description>
+    </key>
+  </schema>
+</schemalist>
