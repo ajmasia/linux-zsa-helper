@@ -14,7 +14,8 @@ import { Autostart } from './autostart.js';
 import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
 import { PreferencesWindow } from './preferences-window.js';
-import { lookOf, openSettings, rulesOf } from './settings.js';
+import { Screens } from './screens.js';
+import { lookOf, openSettings, placeOf, rulesOf } from './settings.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
 
@@ -37,11 +38,13 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     const overlay = new OverlayProcess();
     const settings = openSettings();
     const autostart = new Autostart(APP_ID);
+    const screens = new Screens();
     let last: OverlayState | null = null;
+    const draw = () => last && overlay.show({ ...last, look: lookOf(settings), place: placeOf(settings, screens.connected) });
     const locks = new LockLights(state => model.setLocks(state), lightsDir);
     const model = new OverlayModel(glibScheduler, state => {
         last = state;
-        overlay.show({ ...state, look: lookOf(settings) });
+        draw();
         locks.follow(state.visible);
     });
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
@@ -104,9 +107,11 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             settings.connect(`changed::${key}`, rules);
         }
         rules();
-        for (const key of ['opacity', 'scale', 'keys-only']) {
-            settings.connect(`changed::${key}`, () => last && overlay.show({ ...last, look: lookOf(settings) }));
+        for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen']) {
+            settings.connect(`changed::${key}`, draw);
         }
+        screens.on('changed', draw);
+        screens.start();
         refreshAutostart(autostart);
         const lightKeys = () => model.setLightKeys(settings.get_boolean('light-pressed-keys'));
         settings.connect('changed::light-pressed-keys', lightKeys);
@@ -131,7 +136,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             return;
         }
         if (!window) {
-            window = new PreferencesWindow(application, settings, autostart);
+            window = new PreferencesWindow(application, settings, autostart, screens);
             showStatus();
         }
         window.present();

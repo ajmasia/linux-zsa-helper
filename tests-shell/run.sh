@@ -38,7 +38,7 @@ run() {
             gsettings set org.gnome.shell enabled-extensions "[\"probe@zsa-helper\"]"
             gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
             gsettings set org.gnome.mutter experimental-features "[\"scale-monitor-framebuffer\", \"xwayland-native-scaling\"]"
-            timeout 50 gnome-shell --headless --wayland $SHELL_OPTIONS \
+            timeout 75 gnome-shell --headless --wayland $SHELL_OPTIONS \
                 --virtual-monitor 1920x1080 --virtual-monitor 1920x1080 >"$PROBE_OUT/shell.log" 2>&1 &
             shell=$!
             while kill -0 "$shell" 2>/dev/null && ! grep -qs "^DONE" "$PROBE_OUT/result.txt"; do sleep 0.1; done
@@ -51,6 +51,7 @@ checks=(
     "window window 1,1"
     "no-xwayland no-xwayland 1,1 --no-x11"
     "preferences preferences 1,1"
+    "screens screens 1,1"
     "shortcut shortcut 1,1"
     "shortcut-refused shortcut-refused 1,1"
     "overlay-1 overlay 1,1"

@@ -139,8 +139,8 @@ function openTarget(name) {
     return launcher.spawnv(['gjs', '-m', TARGET, name]);
 }
 
-/** Sets the scale of each monitor, as the settings of GNOME do. */
-async function setScales(scales) {
+/** The screens that are on, side by side, as the settings of GNOME do: their place in the list, their scale, and which is the main one. */
+async function setScreens(screens) {
     const call = (method, args) =>
         new Promise((resolve, reject) =>
             Gio.DBus.session.call('org.gnome.Mutter.DisplayConfig', '/org/gnome/Mutter/DisplayConfig', 'org.gnome.Mutter.DisplayConfig',
@@ -153,17 +153,21 @@ async function setScales(scales) {
                 }),
         );
     const [serial, monitors] = (await call('GetCurrentState', null)).recursiveUnpack();
+    monitors.sort(([[a]], [[b]]) => a.localeCompare(b));
     let x = 0;
-    const logical = monitors.map(([[connector], modes], i) => {
+    const logical = screens.map(({ index, scale: wanted, main }) => {
+        const [[connector], modes] = monitors[index];
         const [id, width, , , , supported] = modes[0];
-        const scale = supported.reduce((best, s) => (Math.abs(s - scales[i]) < Math.abs(best - scales[i]) ? s : best));
-        const monitor = [x, 0, scale, 0, i === 0, [[connector, id, {}]]];
+        const scale = supported.reduce((best, s) => (Math.abs(s - wanted) < Math.abs(best - wanted) ? s : best));
+        const monitor = [x, 0, scale, 0, main, [[connector, id, {}]]];
         x += Math.round(width / scale);
         return monitor;
     });
     await call('ApplyMonitorsConfig', new GLib.Variant('(uua(iiduba(ssa{sv}))a{sv})', [serial, 1, logical, {}]));
-    await wait(700);
+    await wait(1200);
+    return monitors;
 }
+const setScales = scales => setScreens(scales.map((scale, index) => ({ index, scale, main: index === 0 })));
 
 async function checkOverlay() {
     const scales = GLib.getenv('PROBE_SCALES').split(',').map(Number);
@@ -495,6 +499,94 @@ async function checkPreferences() {
     app.force_exit();
 }
 
+async function checkScreens() {
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const settings = Gio.Subprocess.new(['/usr/libexec/gsd-xsettings'], Gio.SubprocessFlags.NONE);
+    const both = (first, second, main = 0) => setScreens([{ index: 0, scale: first, main: main === 0 }, { index: 1, scale: second, main: main === 1 }]);
+    const monitors = await both(1, 1);
+    const app = launch();
+    check('the window opens', await until(() => windows().length === 1, 10000));
+    const choose = async (title, label) => {
+        GLib.file_set_contents(`${KEYBOARD}-choose`, `${title}\n${label}`);
+        await wait(700);
+    };
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'appearance');
+    await wait(700);
+    await screenshot('appearance');
+
+    /** Whether it is where it should, whole and with its own size. */
+    const isAt = (screen, vertical, horizontal) => {
+        const area = Main.layoutManager.getWorkAreaForMonitor(screen);
+        const { x, y, width, height } = overlay().get_frame_rect();
+        const left = { left: 48, center: (area.width - width) / 2, right: area.width - width - 48 }[horizontal];
+        const top = { top: 48, bottom: area.height - height - 48 }[vertical];
+        const right = near(width, OVERLAY_SIZE.width) && near(height, OVERLAY_SIZE.height) && near(x, area.x + left) && near(y, area.y + top);
+        if (!right) {
+            log(`it is at ${x},${y} ${width}x${height}; the free area is ${area.x},${area.y} ${area.width}x${area.height}`);
+        }
+        return right;
+    };
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(500);
+    check('control: it is at the bottom center of the main screen', isAt(0, 'bottom', 'center'));
+
+    const name = i => {
+        const names = monitors.map(([[connector], , props]) => props['display-name'] ?? connector);
+        return names[0] === names[1] ? `${names[i]} (${monitors[i][0][0]})` : names[i];
+    };
+    const line = (selected, ...rest) => `Screen: ${selected} of Main screen, ${rest.join(', ')}`;
+    const told = text => until(() => written('app', text) > 0);
+    check('the window lists the screens', await told(line('Main screen', name(0), name(1))));
+
+    const everywhere = async (screen, when) => {
+        for (const vertical of ['Top', 'Bottom']) {
+            for (const horizontal of ['left', 'center', 'right']) {
+                await choose('Position', `${vertical} ${horizontal}`);
+                check(`${when}, it goes to the ${vertical.toLowerCase()} ${horizontal}`, isAt(screen, vertical.toLowerCase(), horizontal));
+            }
+        }
+    };
+    await everywhere(0, 'on the main screen');
+    await choose('Screen', name(1));
+    check('it goes to the other screen at once', isAt(1, 'bottom', 'right'));
+    await screenshot('other');
+    await both(1.75, 1);
+    await everywhere(1, 'on the other screen, with a smaller scale');
+    await both(1, 1.75);
+    await everywhere(1, 'on the other screen, with a bigger scale');
+
+    await setScreens([{ index: 0, scale: 1, main: true }]);
+    check('it goes to the main screen when the chosen one is not connected', isAt(0, 'bottom', 'right'));
+    const lost = monitors[1][2]['display-name'] ?? monitors[1][0][0];
+    const alone = monitors[0][2]['display-name'] ?? monitors[0][0][0];
+    check('the window keeps the one that is not connected', await told(line(`${lost} (not connected)`, alone, `${lost} (not connected)`)));
+    await screenshot('not-connected');
+    await both(1, 1);
+    check('it goes back when it is connected again', isAt(1, 'bottom', 'right'));
+
+    await choose('Screen', 'Main screen');
+    check('it goes back to the main screen', isAt(0, 'bottom', 'right'));
+    await both(1, 1, 1);
+    check('it follows the main screen', Main.layoutManager.primaryIndex === 1 && isAt(1, 'bottom', 'right'));
+
+    await choose('Screen', name(0));
+    quit();
+    await until(() => !app.running);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    launch();
+    await until(() => windows().length === 1, 10000);
+    await wait(700);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(500);
+    check('it remembers the screen and the position', overlay() && isAt(0, 'bottom', 'right'));
+    quit();
+    check('quitting ends the app, and well', await until(running.endedWell));
+    running.force_exit();
+    settings.force_exit();
+}
+
 async function checkRefusedShortcut() {
     const { click, dialog } = shortcutTools();
     const refused = 'The desktop did not allow the shortcut';
@@ -538,7 +630,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, screens: checkScreens, shortcut: checkShortcut, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

@@ -35,6 +35,24 @@
       <summary>Size</summary>
       <description>Size of the overlay. It gets smaller if it does not fit in the screen.</description>
     </key>
+    <key name="position" type="s">
+      <choices>
+        <choice value="top-left"/>
+        <choice value="top-center"/>
+        <choice value="top-right"/>
+        <choice value="bottom-left"/>
+        <choice value="bottom-center"/>
+        <choice value="bottom-right"/>
+      </choices>
+      <default>'bottom-center'</default>
+      <summary>Position</summary>
+      <description>Where the overlay shows on the screen.</description>
+    </key>
+    <key name="screen" type="a{ss}">
+      <default>{}</default>
+      <summary>Screen</summary>
+      <description>The screen of the overlay: its connector, vendor, product, serial and name. Empty for the main one, which is also used while the chosen one is not connected.</description>
+    </key>
     <key name="keys-only" type="b">
       <default>false</default>
       <summary>Show keys only</summary>

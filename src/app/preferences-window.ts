@@ -11,9 +11,14 @@ import {
     type ShortcutStatus,
     type StatusLevel,
 } from '../core/status.js';
+import { POSITIONS, type Position } from '../core/overlay/placement.js';
+import { screenChoices, type ScreenChoice } from '../core/overlay/screens.js';
 import { errorMessage } from '../lib/errors.js';
 import type { Autostart } from './autostart.js';
+import { ChoiceRow } from './choice-row.js';
 import { LayersRow } from './layers-row.js';
+import type { Screens } from './screens.js';
+import { chooseScreen, chosenScreen } from './settings.js';
 
 const LEVELS: Record<StatusLevel, { icon: string; style: string; name: string }> = {
     ok: { icon: 'object-select-symbolic', style: 'success', name: 'OK' },
@@ -27,6 +32,15 @@ const DELAYS = [
     ['show-delay', 'Delay to show', 'Milliseconds that a layer is held before the overlay shows'],
     ['hide-delay', 'Delay to hide', 'Milliseconds that it stays after returning to the base layer'],
 ] as const;
+
+const POSITION_NAMES: Record<Position, string> = {
+    'top-left': 'Top left',
+    'top-center': 'Top center',
+    'top-right': 'Top right',
+    'bottom-left': 'Bottom left',
+    'bottom-center': 'Bottom center',
+    'bottom-right': 'Bottom right',
+};
 
 /** The window of the app: how everything is, and what can be changed. Closing it leaves the app running. */
 export class PreferencesWindow {
@@ -45,6 +59,7 @@ export class PreferencesWindow {
         application: Adw.Application,
         private readonly settings: Gio.Settings,
         private readonly autostart: Autostart,
+        private readonly screens: Screens,
     ) {
         this.group.headerSuffix = new Gtk.Button({
             iconName: 'view-refresh-symbolic',
@@ -64,7 +79,7 @@ export class PreferencesWindow {
         };
         add('status', 'Status', 'dialog-information-symbolic', [this.group]);
         add('general', 'General', 'input-keyboard-symbolic', [this.pinGroup(), this.holdGroup(), this.loginGroup()]);
-        add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.styleGroup(), this.keysGroup()]);
+        add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.placeGroup(), this.styleGroup(), this.keysGroup()]);
 
         const header = new Adw.HeaderBar({ titleWidget: new Adw.ViewSwitcher({ stack, policy: Adw.ViewSwitcherPolicy.WIDE }) });
         header.pack_start(new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' }));
@@ -139,6 +154,31 @@ export class PreferencesWindow {
         login.sensitive = autostart.available;
         login.subtitle = autostart.available ? 'In the background, without this window' : 'It needs ZSA Helper to be installed';
         login.active = autostart.enabled;
+    }
+
+    private placeGroup(): Adw.PreferencesGroup {
+        const { settings, screens } = this;
+        const group = new Adw.PreferencesGroup({ title: 'Position' });
+
+        const position = new ChoiceRow('Position', index => settings.set_string('position', POSITIONS[index]!));
+        const syncPosition = () => position.show(POSITIONS.map(name => POSITION_NAMES[name]), POSITIONS.indexOf(settings.get_string('position') as Position));
+        settings.connect('changed::position', syncPosition);
+        syncPosition();
+        group.add(position.row);
+
+        let choices: ScreenChoice[] = [];
+        const screen = new ChoiceRow('Screen', index => chooseScreen(settings, choices[index]!.screen));
+        const syncScreen = () => {
+            const { selected, missing, ...listed } = screenChoices(chosenScreen(settings), screens.connected);
+            choices = listed.choices;
+            screen.show(choices.map(({ label }) => label), selected);
+            screen.row.subtitle = missing ? 'It is not connected, so the main one is used' : '';
+        };
+        settings.connect('changed::screen', syncScreen);
+        screens.on('changed', syncScreen);
+        syncScreen();
+        group.add(screen.row);
+        return group;
     }
 
     private styleGroup(): Adw.PreferencesGroup {
