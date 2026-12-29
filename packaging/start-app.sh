@@ -16,5 +16,8 @@ first="$(overlay)" || exit 1
 sleep 4
 [[ "$(overlay)" == "$first" ]] || exit 1
 ! grep 'JS ERROR' /tmp/app.log || exit 1
+# With what the app itself was started with: without TLS, it cannot download the layout.
+# shellcheck disable=SC2016
+xargs -0 -a "/proc/$app/environ" sh -c 'exec env -i "$@" gjs -c "if (!imports.gi.Gio.TlsBackend.get_default().supports_tls()) throw new Error(\"There is no TLS\")"' _ || exit 1
 gapplication action dev.ajmasia.ZsaHelper quit
 wait "$app"

@@ -4,6 +4,7 @@
   fetchPnpmDeps,
   gjs,
   glib,
+  glib-networking,
   gobject-introspection,
   gtk4,
   libadwaita,
@@ -67,6 +68,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   ];
   buildInputs = [
     gjs
+    # Without it, there is no TLS to download the layouts.
+    glib-networking
     gtk4
     libadwaita
     libsoup_3
@@ -78,6 +81,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     patchShebangs packaging
     packaging/install.sh / "$out"
     echo "$version" >"$out/share/zsa-helper/version"
+    # The desktop does not look for icons in the store: the app tells it where they are.
+    install -Dm644 data/icons/*-symbolic.svg -t "$out/share/zsa-helper/icons"
     glib-compile-schemas --strict "$out/share/glib-2.0/schemas"
     runHook postInstall
   '';
