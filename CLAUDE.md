@@ -41,7 +41,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - Apps are not told where the pointer or the focus is. The overlay finds the screen in use by showing a window of one pixel that cannot be
   seen, which GNOME puts there (`src/overlay/pointer-screen.ts`).
 - What the user can change is in `data/dev.ajmasia.ZsaHelper.gschema.xml`, which `pnpm build` compiles. Key presses
-  only go to the overlay, as the places to light up, while it is visible: never save, log or send them elsewhere. Any X11 app can
+  only go to the overlay, as the places to light up, while it is visible, and to the preferences while the user chooses a key there, whose
+  place is saved: never save, log or send them elsewhere. Any X11 app can
   see the window of the overlay, and the switch of the light says so.
 - The global shortcut comes from the desktop portal, which only takes apps with a desktop file: from the code alone,
   the window says that the app is not installed. GNOME 48 loses the keys changed in its settings until the next

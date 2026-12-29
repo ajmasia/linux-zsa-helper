@@ -210,11 +210,15 @@ export class OverlayModel {
 
     private peek(row: number, col: number): void {
         const active = this.activeLayer();
-        if (!active || this.layer === null || active.layer === active.base || this.showsOnHold(active)) {
+        if (!active || this.layer === null) {
             return;
         }
-        const { peekKeys, peekMs } = this.rules;
+        const { peekKeys, peekMs, quietLayers, showOnHold } = this.rules;
         const { layoutId } = active.layout;
+        // One that is turned on to stay becomes the base one.
+        if (!isQuiet(quietLayers, layoutId, active.layer) && (showOnHold || active.layer === active.base)) {
+            return;
+        }
         const index = matrixToOryxIndex(row, col);
         if (index !== undefined && Object.hasOwn(peekKeys, layoutId) && peekKeys[layoutId] === index) {
             this.peeked = active.layer;
@@ -222,7 +226,7 @@ export class OverlayModel {
         }
     }
 
-    /** Before anything else: the desktop may be about to take it. Whether the key is one for it. */
+    /** Before anything else: the desktop may be about to take it. Whether the key is one for it as soon as it goes down. */
     private lookForScreenshot(id: string, row: number, col: number): boolean {
         const index = matrixToOryxIndex(row, col);
         const active = this.activeLayer();
@@ -244,7 +248,7 @@ export class OverlayModel {
         if (this.endsOneShot(row, col) && !isLayerKey(layout, layer, index, resting)) {
             this.oneShotModifiers = [];
         }
-        return use !== null;
+        return use === 'press';
     }
 
     /** `heldMs`: how long a key that does something else when tapped has to be down. */

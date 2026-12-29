@@ -915,6 +915,27 @@ describe('OverlayModel', () => {
             expect(other.seen()).toEqual([null]);
         });
 
+        it('shows a layer that is turned on to stay', () => {
+            const app = setup();
+            app.model.setRules(rules);
+            app.rest(0);
+            app.rest(2);
+            app.press();
+            expect(app.seen()).toEqual(['Practice']);
+        });
+
+        it('shows it with a key that would take a screenshot only if it was held', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_A' }, hold: { code: 'KC_PSCR' } } } }));
+            app.model.setRules(rules);
+            app.model.setScreenshotShortcuts(shortcutSet(['Print']));
+            app.rest(0);
+            app.hold(2);
+            app.press();
+            expect(app.seen()).toEqual(['Practice']);
+            vi.advanceTimersByTime(HELD_MS);
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true });
+        });
+
         it('works for every layer when none shows on its own', () => {
             const { press, seen } = onLayer(3, { showOnHold: false } as Partial<typeof rules>);
             press();
