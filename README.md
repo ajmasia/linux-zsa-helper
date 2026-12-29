@@ -112,7 +112,7 @@ Plug the keyboard in again after installing the app, so that it can be read.
 Download the `.deb` of the [last version](https://github.com/ajmasia/linux-zsa-helper/releases/latest) and, in its folder:
 
 ```sh
-sudo apt install ./zsa-helper_0.2.0_all.deb
+sudo apt install ./zsa-helper_0.2.1_all.deb
 ```
 
 Do the same with the file of a new version to update it. These are optional:
