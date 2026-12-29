@@ -14,10 +14,11 @@ const CONFIGURE_WINDOW = 12;
 const INTERN_ATOM = 16;
 const CHANGE_PROPERTY = 18;
 const GET_PROPERTY = 20;
+const QUERY_POINTER = 38;
 const TRANSLATE_COORDINATES = 40;
 const GET_INPUT_FOCUS = 43;
 /** The ones that send an answer, or an error in its place. */
-const ANSWERED = [GET_WINDOW_ATTRIBUTES, INTERN_ATOM, GET_PROPERTY, TRANSLATE_COORDINATES];
+const ANSWERED = [GET_WINDOW_ATTRIBUTES, INTERN_ATOM, GET_PROPERTY, QUERY_POINTER, TRANSLATE_COORDINATES];
 /** Any type, and more than any list of screens. */
 const ANY_TYPE = 0;
 const MAX_WORDS = 1024;
@@ -102,6 +103,13 @@ export class X11 {
         this.request(TRANSLATE_COORDINATES, [window, this.root, 0]);
         const view = viewOf(this.answer());
         return [view.getInt16(12, true), view.getInt16(14, true)];
+    }
+
+    /** In X11 pixels. Over the windows of Wayland it is not told, except while one of X11 is being dragged. */
+    pointer(): [x: number, y: number] {
+        this.request(QUERY_POINTER, [this.root]);
+        const view = viewOf(this.answer());
+        return [view.getInt16(16, true), view.getInt16(18, true)];
     }
 
     destroy(window: number): void {

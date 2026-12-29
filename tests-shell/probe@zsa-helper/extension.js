@@ -1219,6 +1219,117 @@ async function checkScreenshots() {
     app.force_exit();
 }
 
+async function checkDrag() {
+    const scales = GLib.getenv('PROBE_SCALES').split(',').map(Number);
+    await setScales(scales);
+    const settings = Gio.Subprocess.new(['/usr/libexec/gsd-xsettings'], Gio.SubprocessFlags.NONE);
+    await wait(700);
+    const pointer = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+    const move = (x, y) => pointer.notify_absolute_motion(now(), x, y);
+    const button = state => pointer.notify_button(now(), 1, state);
+    /** Takes the overlay by its middle and moves it that much. `meanwhile` runs before letting it go. */
+    const drag = async (dx, dy, meanwhile = async () => {}) => {
+        const { x, y, width, height } = overlay().get_frame_rect();
+        const from = [x + width / 2, y + height / 2];
+        move(...from);
+        await wait(150);
+        button(Clutter.ButtonState.PRESSED);
+        await wait(60);
+        for (let i = 1; i <= 10; i++) {
+            move(from[0] + (dx * i) / 10, from[1] + (dy * i) / 10);
+            await wait(20);
+        }
+        await wait(100);
+        await meanwhile();
+        button(Clutter.ButtonState.RELEASED);
+        await wait(700);
+    };
+    const frame = () => overlay().get_frame_rect();
+    const isNear = ({ x, y }, [wantedX, wantedY]) => Math.abs(x - wantedX) <= 3 && Math.abs(y - wantedY) <= 3;
+
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const target = openTarget('wayland');
+    const behind = await until(() => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'wayland'), 8000);
+    const area = Main.layoutManager.getWorkAreaForMonitor(0);
+    behind.move_resize_frame(true, area.x, area.y, area.width, area.height);
+    move(area.x + 100, area.y + 100);
+    let app = launch('--background');
+    await wait(2500);
+    behind.activate(global.get_current_time());
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(500);
+    const first = frame();
+    await drag(-100, -100);
+    check('control: it does not move unless it is switched on', isNear(frame(), [first.x, first.y]));
+    const clicks = written('wayland', 'click');
+
+    set('move-by-dragging', 'true');
+    await wait(400);
+    // As from the window of the app: GNOME does not look again for what takes the clicks until the pointer leaves the window where it is.
+    const side = Main.layoutManager.getWorkAreaForMonitor(1);
+    move(side.x + 100, side.y + 100);
+    await wait(150);
+    let along = null;
+    await drag(-60, -100, async () => (along = frame()));
+    check(`it follows the pointer (${along.x - first.x},${along.y - first.y})`, isNear(along, [first.x - 60, first.y - 100]));
+    check('it stays where it is dropped', isNear(frame(), [first.x - 60, first.y - 100]));
+    check('what is behind keeps the focus', global.display.focus_window === behind);
+    check('and gets no click', written('wayland', 'click') === clicks);
+    const dropped = frame();
+    await drag(1, 0);
+    check('a click alone does not move it', isNear(frame(), [dropped.x, dropped.y]));
+
+    await drag(-area.width, 0);
+    check('dropped partly out, it comes back inside', isNear(frame(), [area.x, dropped.y]));
+
+    const other = Main.layoutManager.getWorkAreaForMonitor(1);
+    const at = frame();
+    await drag(other.x + 200 - at.x, 0);
+    await screenshot('other');
+    const there = frame();
+    check(`it goes to the other screen (${there.x},${there.y})`, there.x >= other.x && there.x + there.width <= other.x + other.width + 3);
+    // With the pointer back on the first screen.
+    move(area.x + 100, area.y + 100);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await until(() => !overlay());
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(500);
+    check('and that one is now the chosen one', isNear(frame(), [there.x, there.y]));
+
+    await drag(-150, -50, async () => {
+        GLib.file_set_contents(KEYBOARD, 'release');
+        await until(() => !overlay());
+    });
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(500);
+    const last = frame();
+    check('it is dropped if it hides meanwhile', last.x < there.x - 50);
+
+    quit();
+    await until(() => !app.running);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    app = launch();
+    await until(() => windows().length === 1, 10000);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'appearance');
+    await wait(700);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(700);
+    check('it remembers the place', isNear(frame(), [last.x, last.y]));
+    check('the window says that it is a custom one', written('app', 'Position: Custom of Top left, Top center, Top right, Bottom left, Bottom center, Bottom right, Custom') > 0);
+    await screenshot('custom');
+    GLib.file_set_contents(`${KEYBOARD}-press`, 'Reset');
+    check('and it can be reset', await until(() => written('app', 'Position: Bottom center of Top left, Top center, Top right, Bottom left, Bottom center, Bottom right') > 0));
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
+    settings.force_exit();
+    target.force_exit();
+}
+
 async function checkPeek() {
     const typist = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     const LETTER = '0 1 1';
@@ -1291,7 +1402,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, screenshots: checkScreenshots, peek: checkPeek, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, screenshots: checkScreenshots, peek: checkPeek, drag: checkDrag, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

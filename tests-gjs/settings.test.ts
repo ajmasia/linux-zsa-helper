@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import { baseLayersOf, chooseBaseLayer, choosePeekKey, chooseScreen, chosenScreen, lookOf, openSettings, peekKeysOf, placeOf, restingLayersOf, rulesOf, setQuietLayers, setRestingLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
+import { baseLayersOf, chooseBaseLayer, choosePeekKey, chooseScreen, chosenScreen, lookOf, openSettings, peekKeysOf, placeOf, resetPlace, restingLayersOf, rulesOf, saveDrop, setQuietLayers, setRestingLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
 import { DEFAULT_RULES } from '../src/core/overlay/model.js';
 import { DEFAULT_PLACE, POSITIONS } from '../src/core/overlay/placement.js';
 import { DEFAULT_LOOK } from '../src/core/overlay/scene.js';
@@ -30,6 +30,18 @@ describe('openSettings', () => {
         expect(baseLayersOf(settings)).toEqual({ aOa9o: 0 });
     });
 
+    it('keeps where the overlay was dropped, and its screen only if it is another', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        const screen = { connector: 'DP-2', vendor: 'DEL', product: 'U27', serial: '1', name: 'Dell', primary: false };
+        saveDrop(settings, { x: 0.25, y: 0 }, null);
+        expect(placeOf(settings, [screen])).toEqual({ ...DEFAULT_PLACE, position: 'custom', spot: { x: 0.25, y: 0 } });
+        saveDrop(settings, { x: 1, y: 1 }, screen);
+        expect(placeOf(settings, [screen])).toEqual({ position: 'custom', spot: { x: 1, y: 1 }, inUse: false, connector: 'DP-2' });
+        resetPlace(settings);
+        expect(placeOf(settings, []).position).toBe('bottom-center');
+        expect(chosenScreen(settings)).toBe('in-use');
+    });
+
     it('keeps a key for each layout to see a hidden layer', () => {
         const settings = openSettings(Gio.memory_settings_backend_new());
         choosePeekKey(settings, 'aOa9o', 0);
@@ -50,12 +62,12 @@ describe('openSettings', () => {
 
     it('takes every position, and nothing else', () => {
         const settings = openSettings(Gio.memory_settings_backend_new());
-        for (const position of POSITIONS) {
+        for (const position of [...POSITIONS, 'custom']) {
             settings.set_string('position', position);
             expect(placeOf(settings, []).position).toBe(position);
         }
         const [, allowed] = settings.settingsSchema.get_key('position').get_range().recursiveUnpack() as [string, string[]];
-        expect(allowed.sort()).toEqual([...POSITIONS].sort());
+        expect(allowed.sort()).toEqual([...POSITIONS, 'custom'].sort());
     });
 
     it('shows the icon alone in the top bar, and takes the other styles', () => {
@@ -75,7 +87,7 @@ describe('openSettings', () => {
         for (const kind of ['main', 'in-use'] as const) {
             chooseScreen(settings, kind);
             expect(chosenScreen(settings)).toBe(kind);
-            expect(placeOf(settings, [{ ...screen, primary: true }])).toEqual({ position: 'bottom-center', inUse: kind === 'in-use', connector: 'DP-1' });
+            expect(placeOf(settings, [{ ...screen, primary: true }])).toEqual({ ...DEFAULT_PLACE, inUse: kind === 'in-use', connector: 'DP-1' });
         }
     });
 

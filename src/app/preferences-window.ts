@@ -47,6 +47,7 @@ const POSITION_NAMES: Record<Position, string> = {
     'bottom-left': 'Bottom left',
     'bottom-center': 'Bottom center',
     'bottom-right': 'Bottom right',
+    custom: 'Custom',
 };
 
 const TOP_BAR_NAMES: Record<TopBarStyle, string> = {
@@ -212,8 +213,10 @@ export class PreferencesWindow {
         const { settings, screens } = this;
         const group = new Adw.PreferencesGroup({ title: 'Position' });
 
-        const position = new ChoiceRow('Position', index => settings.set_string('position', POSITIONS[index]!));
-        const syncPosition = () => position.show(POSITIONS.map(name => POSITION_NAMES[name]), POSITIONS.indexOf(settings.get_string('position') as Position));
+        // The custom one is only there once it has been dragged.
+        const positions = (): readonly Position[] => (settings.get_string('position') === 'custom' ? [...POSITIONS, 'custom'] : POSITIONS);
+        const position = new ChoiceRow('Position', index => settings.set_string('position', positions()[index]!));
+        const syncPosition = () => position.show(positions().map(name => POSITION_NAMES[name]), positions().indexOf(settings.get_string('position') as Position));
         settings.connect('changed::position', syncPosition);
         syncPosition();
         group.add(position.row);
@@ -231,6 +234,8 @@ export class PreferencesWindow {
         screens.on('changed', syncScreen);
         syncScreen();
         group.add(screen.row);
+
+        group.add(this.switchRow('move-by-dragging', 'Move by dragging', 'The overlay takes the clicks, instead of letting them through to what is behind'));
 
         const button = new Gtk.Button({ label: 'Reset', valign: Gtk.Align.CENTER });
         button.connect('clicked', () => resetPlace(settings));

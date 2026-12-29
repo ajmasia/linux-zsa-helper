@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   taking a screenshot* switches it off.
 - **A key to see a hidden layer.** A key of your choice shows for a moment a layer that never does on its own, such as the one of the
   Navigator. Choose it in *Layers* by pressing it on the Voyager. Each layout has its own.
+- **Dragging the overlay.** With *Move by dragging*, in *Appearance*, it goes anywhere, also to another screen, and its place is remembered. The
+  overlay takes the clicks meanwhile, so it is off by default. *Reset* undoes it.
 
 ## [0.1.0] - 2026-12-29
 

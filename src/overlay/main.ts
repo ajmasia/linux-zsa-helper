@@ -16,7 +16,7 @@ if (!display) {
     System.exit(NO_DISPLAY_EXIT);
 }
 Adw.init();
-const overlay = new OverlayWindow(display!);
+const overlay = new OverlayWindow(display!, drop => print(JSON.stringify(drop)));
 print(READY_LINE);
 
 const loop = new GLib.MainLoop(null, false);

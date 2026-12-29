@@ -30,7 +30,7 @@ an app, not a GNOME Shell extension.
 ## Features
 
 - **Live layer overlay.** Reads the active layer straight from the keyboard and draws it with the
-  Voyager's real geometry. It never takes focus, clicks go through it, and it also shows over
+  Voyager's real geometry. It never takes focus, clicks go through it unless you want to drag it, and it also shows over
   full-screen apps.
 - **Shows up when you need it.** It appears while you hold a layer key and fades out when you
   return to the base layer. `Super + Alt + K` pins it open.
@@ -46,7 +46,7 @@ an app, not a GNOME Shell extension.
 - **Navigator support.** A ZSA Navigator, trackpad or trackball, appears next to its half and lights
   up while its layer is on.
 - **Caps Lock and Num Lock.** Their keys show a green light while they are on.
-- **Where you want it.** Six positions, on the screen in use or always on the same one.
+- **Where you want it.** Six positions, on the screen in use or always on the same one, or drag it anywhere.
 - **Out of your screenshots.** It hides when a key of the keyboard takes one.
 - **Panel or just the keys.** *Show keys only* hides the panel behind the keys.
 - **In the top bar.** An icon, the name of the active layer, or both, with a menu.
@@ -204,8 +204,9 @@ rm -r ~/.local/share/zsa-helper
 | Opacity / size | 92 % / 100 % |
 | Show keys only | Off |
 | Light up pressed keys | On |
-| Position | Bottom center |
+| Position | Bottom center, or *Custom* after dragging it |
 | Screen | The one in use |
+| Move by dragging | Off. When on, the overlay takes the clicks |
 | Top bar | The icon. It can be the active layer, both, or nothing |
 
 The layers are chosen for each Oryx layout.

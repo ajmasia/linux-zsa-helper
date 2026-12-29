@@ -58,10 +58,21 @@
         <choice value="bottom-left"/>
         <choice value="bottom-center"/>
         <choice value="bottom-right"/>
+        <choice value="custom"/>
       </choices>
       <default>'bottom-center'</default>
       <summary>Position</summary>
-      <description>Where the overlay shows on the screen.</description>
+      <description>Where the overlay shows on the screen. Custom is where the user dragged it.</description>
+    </key>
+    <key name="dragged-place" type="(dd)">
+      <default>(0.5, 1.0)</default>
+      <summary>Place after dragging</summary>
+      <description>For a custom position, the parts of the free space of the screen at the left and above the overlay, from 0 to 1.</description>
+    </key>
+    <key name="move-by-dragging" type="b">
+      <default>false</default>
+      <summary>Move by dragging</summary>
+      <description>The overlay can be dragged with the mouse. It takes the clicks instead of letting them through.</description>
     </key>
     <key name="screen" type="a{ss}">
       <default>{}</default>

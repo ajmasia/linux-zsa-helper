@@ -21,7 +21,7 @@ import { OverlayProcess } from './overlay-process.js';
 import { acceleratorLabel, PreferencesWindow } from './preferences-window.js';
 import { Screens } from './screens.js';
 import { ScreenshotShortcuts } from './screenshot-shortcuts.js';
-import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, setRestingLayers, topBarOf } from './settings.js';
+import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, saveDrop, setRestingLayers, topBarOf } from './settings.js';
 import { TrayIcon } from './tray-icon.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
@@ -53,7 +53,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         screenshots();
     });
     let last: OverlayState | null = null;
-    const draw = () => last && overlay.show({ ...last, look: lookOf(settings), place: placeOf(settings, screens.connected) });
+    let saving = false;
+    const draw = () => {
+        if (last && !saving) {
+            overlay.show({ ...last, look: lookOf(settings), place: placeOf(settings, screens.connected), draggable: settings.get_boolean('move-by-dragging') });
+        }
+    };
     const locks = new LockLights(state => model.setLocks(state), lightsDir);
     const model = new OverlayModel(glibScheduler, state => {
         last = state;
@@ -197,9 +202,16 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         };
         settings.connect('changed::bring-back-base-layer', bringBack);
         bringBack();
-        for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen']) {
+        for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen', 'dragged-place', 'move-by-dragging']) {
             settings.connect(`changed::${key}`, draw);
         }
+        overlay.on('drop', ({ spot, connector }) => {
+            // Told at once: with half of it, the overlay would go somewhere else for a moment.
+            saving = true;
+            saveDrop(settings, spot, screens.connected.find(screen => screen.connector === connector) ?? null);
+            saving = false;
+            draw();
+        });
         for (const name of ['top-bar', 'show-on-hold', 'quiet-layers', 'base-layers']) {
             settings.connect(`changed::${name}`, showTray);
         }

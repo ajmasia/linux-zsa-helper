@@ -32,7 +32,12 @@ export interface Look {
 export const DEFAULT_LOOK: Look = { opacity: 0.92, scale: 1, keysOnly: false };
 
 /** Each line that the overlay process reads. */
-export type OverlayMessage = OverlayState & { look: Look; place: Place };
+export type OverlayMessage = OverlayState & {
+    look: Look;
+    place: Place;
+    /** The user moves it with the mouse: it takes the clicks. */
+    draggable: boolean;
+};
 
 /** What the overlay process is told. The scene stays while it hides, so it fades out as it was. */
 export interface OverlayState {
