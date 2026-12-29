@@ -79,7 +79,8 @@ It is the Linux counterpart of ZSA Helper for macOS. It is an app, not a GNOME S
 
 **What it does not do:**
 
-- It never reads what you type with other keyboards.
+- It never listens to keyboards that are not from ZSA. What another ZSA keyboard says is dropped, as only the Voyager is
+  supported.
 - Key presses only light up keys: they are never saved, logged or sent anywhere. Other X11 apps could see which
   keys are lit while the overlay is on the screen, which *Light up pressed keys* switches off.
 - It never changes the configuration of the keyboard. The only thing it does to it is turning the base
@@ -95,7 +96,7 @@ It is the Linux counterpart of ZSA Helper for macOS. It is an app, not a GNOME S
 - Network access the first time each layout revision is used. Afterwards it works offline.
 - For the icon in the top bar, the extension
   [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/).
-  Everything else works without it.
+  Everything else works without it. Once it is installed, log out and in again, and turn it on in the app Extensions.
 
 [Keymapp](https://www.zsa.io/flash) can stay open, and you do not need to have it installed.
 
@@ -108,11 +109,13 @@ Plug the keyboard in again after installing the app, so that it can be read.
 Download the `.deb` of the [last version](https://github.com/ajmasia/linux-zsa-helper/releases/latest) and, in its folder:
 
 ```sh
-sudo apt install ./zsa-helper_*_all.deb
+sudo apt install ./zsa-helper_0.1.0_all.deb
 ```
 
-Do the same with a new version to update it. For the icon in the top bar, install `gnome-shell-extension-appindicator`, log out and in
-again, and turn it on in the app Extensions.
+Do the same with the file of a new version to update it. These are optional:
+
+- `gnome-shell-extension-appindicator`, for the icon in the top bar. Turn it on as the [requirements](#requirements) say.
+- `sqlite3`, to use Keymapp's copy of a layout when Oryx cannot be reached.
 
 ### Arch
 
@@ -127,7 +130,8 @@ To update it, run `git pull` and `makepkg -si` again in that folder.
 On Wayland, the overlay needs `xorg-xwayland`. These are optional:
 
 - `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut.
-- `gnome-shell-extension-appindicator`, for the icon in the top bar. Turn it on in the app Extensions.
+- `gnome-shell-extension-appindicator`, for the icon in the top bar. Turn it on as the [requirements](#requirements) say.
+- `sqlite`, to use Keymapp's copy of a layout when Oryx cannot be reached.
 
 ### NixOS
 
@@ -151,7 +155,8 @@ Add the flake to the one of your system, and its module, which also gives access
 }
 ```
 
-For the icon in the top bar, add `pkgs.gnomeExtensions.appindicator` to your packages.
+For the icon in the top bar, add `pkgs.gnomeExtensions.appindicator` to your packages, and turn it on as the [requirements](#requirements)
+say.
 
 To update it, run `nix flake update zsa-helper` and rebuild your system.
 
@@ -196,7 +201,7 @@ rm -r ~/.local/share/zsa-helper
 | Light up pressed keys | On |
 | Position | Bottom center |
 | Screen | The one in use |
-| Top bar | Icon, the active layer, both, or nothing |
+| Top bar | The icon. It can be the active layer, both, or nothing |
 
 The layers are chosen for each Oryx layout.
 
