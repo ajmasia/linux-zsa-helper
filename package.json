@@ -15,7 +15,7 @@
     "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell",
     "test": "vitest run && pnpm test:gjs",
     "build:tests": "tsc -p tsconfig.gjs-tests.json && pnpm data dist-tests/src",
-    "test:gjs": "pnpm build:tests && GSETTINGS_BACKEND=memory gjs -m dist-tests/tests-gjs/main.js",
+    "test:gjs": "pnpm build:tests && bash tests-gjs/run.sh",
     "test:shell": "pnpm build:tests && bash tests-shell/run.sh"
   },
   "devDependencies": {
