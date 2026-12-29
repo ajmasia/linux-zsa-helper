@@ -68,5 +68,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The number of the version counts the commits.
+          fetch-depth: 0
       - name: Build, install, start and remove it in a clean Arch
         run: docker run --rm -v "$PWD:/src:ro" archlinux /src/packaging/arch/check.sh

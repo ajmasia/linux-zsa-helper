@@ -2,7 +2,7 @@
 # Builds the last commit of the repository that it is in: clone it and run `makepkg -si` here.
 
 pkgname=zsa-helper
-pkgver=0.0.0
+pkgver=0.1.0
 pkgrel=1
 pkgdesc='Overlay with the active layer of a ZSA Voyager keyboard'
 arch=('any')
@@ -16,14 +16,14 @@ optdepends=('xorg-xwayland: show the overlay on Wayland'
             'sqlite: use the layouts saved by Keymapp')
 
 pkgver() {
-  cd "$pkgname"
-  sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json
+  # `0.1.0~dev12` is `0.1.0dev12` here: Arch does not take the first one, and puts the other before 0.1.0 too.
+  "$pkgname/packaging/version.sh" | tr -d '~'
 }
 
 prepare() {
   rm -rf "$pkgname"
-  mkdir "$pkgname"
-  git -C "$startdir/../.." archive HEAD | tar -x -C "$pkgname"
+  # With its history, which the version of the app comes from.
+  git clone -q "$startdir/../.." "$pkgname"
   cd "$pkgname"
   # The pnpm of the system, and not the one that the repository asks for.
   sed -i '/"packageManager":/d' package.json

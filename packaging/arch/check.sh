@@ -25,12 +25,17 @@ mapfile -t needs < <(bash -c 'source ./PKGBUILD; printf "%s\n" "${depends[@]}" "
 quiet pacman -S --noconfirm --needed --asdeps "${needs[@]}" xorg-server-xvfb xorg-xauth desktop-file-utils namcap
 files >/tmp/before
 
+# The versions that people try go before the release, and those after it, later.
+check 'the versions are in order' bash -c '[[ $(vercmp 0.1.0dev9 0.1.0dev10) == -1 && $(vercmp 0.1.0dev10 0.1.0) == -1 && $(vercmp 0.1.0 0.1.0+dev11) == -1 && $(vercmp 0.1.0+dev11 0.1.1dev12) == -1 ]]'
 build() { quiet runuser -u tester -- env HOME=/home/tester makepkg; }
 check 'makepkg builds it' build
 package="$(echo ./*.pkg.tar.*)"
 namcap PKGBUILD "$package"
 check 'it installs' quiet pacman -U --noconfirm "$package"
 desktop=/usr/share/applications/dev.ajmasia.ZsaHelper.desktop
+version="$(cat /usr/share/zsa-helper/version)"
+check "its version, $version, is the one of the app and of the commit" \
+    bash -c '[[ $(pacman -Q zsa-helper) == "zsa-helper ${1//\~}-1" && $1 == "$(runuser -u tester -- /home/tester/src/packaging/version.sh)" ]]' _ "$version"
 check 'its entry in the list of apps is right' desktop-file-validate "$desktop"
 check 'the icon of the entry is there' test -f "/usr/share/icons/hicolor/scalable/apps/$(sed -n 's/^Icon=//p' "$desktop").svg"
 check 'the settings are known' sh -c 'gsettings list-keys dev.ajmasia.ZsaHelper >/dev/null'
