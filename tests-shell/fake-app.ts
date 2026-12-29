@@ -23,6 +23,18 @@ let state = '';
 let answered = 0;
 let obeyed = 0;
 
+/** Presses the key for screenshots at the very time in the file, in microseconds, to compare it with what the desktop does then. */
+const shotFile = `${file}-shot`;
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5, () => {
+    const at = Number(take(shotFile) ?? 0);
+    if (at) {
+        while (GLib.get_monotonic_time() < at);
+        environment.last.push(report(0x06, 6, 11, 0xfe));
+        environment.last.push(report(0x07, 6, 11, 0xfe));
+    }
+    return GLib.SOURCE_CONTINUE;
+});
+
 function follow(): boolean {
     const wanted = new TextDecoder().decode(GLib.file_get_contents(file)[1]).trim();
     if (wanted === 'hold' || wanted === 'release') {

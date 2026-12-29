@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage } from '../src/core/overlay
 import { findCookie } from '../src/overlay/x11.js';
 import { describe, expect, it, sleep, waitFor } from './harness.js';
 
-const state = (visible: boolean): OverlayMessage => ({ visible, scene: null, pressed: [], locks: NO_LOCKS, look: DEFAULT_LOOK, place: DEFAULT_PLACE });
+const state = (visible: boolean): OverlayMessage => ({ visible, atOnce: false, scene: null, pressed: [], locks: NO_LOCKS, look: DEFAULT_LOOK, place: DEFAULT_PLACE });
 
 /** A process that writes down what it is told, after running `before`. */
 function fake(before = '') {

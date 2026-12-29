@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Screenshots without the overlay.** It hides at once, also when it is pinned, when a key of the Voyager presses a shortcut of GNOME for a
+  screenshot, or one of yours that runs a tool for it. A pinned overlay comes back after 3 seconds, and a layer when it changes. *Hide when
+  taking a screenshot* switches it off.
+
 ## [0.1.0] - 2026-12-29
 
 The first version.

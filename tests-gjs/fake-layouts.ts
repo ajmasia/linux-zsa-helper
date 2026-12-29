@@ -13,6 +13,8 @@ export function fixture(revisionId = 'nlzDl9', withNavigatorField = true): unkno
     const [, contents] = GLib.file_get_contents(`${here}/../../tests/fixtures/keymapp-revision-aOa9o-nlzDl9.json`);
     const json = JSON.parse(new TextDecoder().decode(contents));
     json.layout.revision.hashId = revisionId;
+    // One for screenshots, on the layer that the checks hold.
+    json.layout.revision.layers[1].keys[51].tap = { code: 'KC_PSCR' };
     if (withNavigatorField) {
         json.layout.revision.navigators = null;
     }

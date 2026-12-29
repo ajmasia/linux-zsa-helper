@@ -79,7 +79,7 @@ export class OverlayWindow {
         this.surface.connect('notify::scale-factor', () => this.move());
     }
 
-    update({ visible, scene, pressed, locks, look, place }: OverlayMessage): void {
+    update({ visible, scene, pressed, locks, look, place, atOnce }: OverlayMessage): void {
         const before = { visible: this.visible, look: this.look, place: this.place };
         this.visible = visible;
         this.look = look;
@@ -90,6 +90,13 @@ export class OverlayWindow {
         if (!visible) {
             if (before.visible) {
                 this.pointerScreen.cancel();
+            }
+            if (atOnce) {
+                // Also while it was already fading out.
+                this.fade.pause();
+                this.window.visible = false;
+                this.window.opacity = 0;
+            } else if (before.visible) {
                 this.fadeTo(0);
             }
             return;

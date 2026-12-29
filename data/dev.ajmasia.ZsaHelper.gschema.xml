@@ -78,6 +78,11 @@
       <summary>Light up pressed keys</summary>
       <description>Light up each key on the overlay while it is pressed.</description>
     </key>
+    <key name="hide-for-screenshots" type="b">
+      <default>true</default>
+      <summary>Hide when taking a screenshot</summary>
+      <description>Hide the overlay when a key of the keyboard presses a shortcut of the desktop that takes a screenshot.</description>
+    </key>
     <key name="top-bar" type="s">
       <choices>
         <choice value="icon"/>

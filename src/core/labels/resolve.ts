@@ -136,7 +136,7 @@ export function waitsForNextKey(layout: Layout, layer: number, keyIndex: number,
 }
 
 /** The first of the layers below where the key does something of its own. */
-function effectiveKey(layout: Layout, layer: number, keyIndex: number, base: number): { action: Key; layer: number } | null {
+export function effectiveKey(layout: Layout, layer: number, keyIndex: number, base: number): { action: Key; layer: number } | null {
     for (const candidate of [layer, base, layout.layers[0]?.index ?? BASE_LAYER]) {
         const action = layout.layers.find(({ index }) => index === candidate)?.keys[keyIndex];
         if (action && !isTransparent(action)) {

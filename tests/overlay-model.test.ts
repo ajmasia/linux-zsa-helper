@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Key, Layout, Navigator } from '../src/core/layout/model.js';
+import { shortcutSet } from '../src/core/layout/screenshot-keys.js';
+import { SCREENSHOT_MS } from '../src/core/overlay/visibility.js';
 import { DEFAULT_RULES, OverlayModel } from '../src/core/overlay/model.js';
 import type { OverlayState } from '../src/core/overlay/scene.js';
 import type { Scheduler } from '../src/core/scheduler.js';
@@ -651,6 +653,97 @@ describe('OverlayModel', () => {
             model.setRules(DEFAULT_RULES);
             vi.advanceTimersByTime(1000);
             expect(seen()).toEqual(['Symbols']);
+        });
+    });
+
+    describe('for a screenshot', () => {
+        const PRINT = shortcutSet(['Print', '<Shift>Print']);
+        const layout = makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_PSCR' } } } });
+        const take = ({ press, release }: ReturnType<typeof setup>) => {
+            press();
+            release();
+        };
+
+        it('hides a pinned overlay at once, and brings it back later', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            app.press();
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true, pressed: [] });
+            app.release();
+            vi.advanceTimersByTime(SCREENSHOT_MS - 1);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            vi.advanceTimersByTime(1);
+            expect(app.states.at(-1)).toMatchObject({ visible: true, atOnce: false });
+        });
+
+        it('counts from the last one', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            take(app);
+            vi.advanceTimersByTime(SCREENSHOT_MS - 100);
+            take(app);
+            vi.advanceTimersByTime(SCREENSHOT_MS - 100);
+            expect(app.states.at(-1)!.visible).toBe(false);
+        });
+
+        it('does not show the layer again until it changes', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.hold(3);
+            vi.advanceTimersByTime(200);
+            take(app);
+            expect(app.seen()).toEqual(['Symbols', null]);
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            app.press();
+            app.release();
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            expect(app.seen()).toEqual([]);
+            app.letGo(0);
+            vi.advanceTimersByTime(1000);
+            app.hold(3);
+            vi.advanceTimersByTime(200);
+            expect(app.seen()).toEqual(['Symbols']);
+        });
+
+        it('does not show a layer that was about to, nor one let go meanwhile', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.hold(3);
+            vi.advanceTimersByTime(100);
+            take(app);
+            vi.advanceTimersByTime(500);
+            app.report(2);
+            vi.advanceTimersByTime(SCREENSHOT_MS - 600);
+            app.letGo(0);
+            vi.advanceTimersByTime(5000);
+            expect(app.seen()).toEqual([]);
+        });
+
+        it('also with the modifiers of other keys, and with nothing when it is switched off', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_PSCR' } }, 7: { tap: { code: 'KC_LSFT' } } } }));
+            const SHIFT = { row: 1, col: 2 };
+            app.model.setScreenshotShortcuts(shortcutSet(['<Shift>Print']));
+            app.rest(0);
+            app.model.togglePin();
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.press(SHIFT);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            app.release(SHIFT);
+            vi.advanceTimersByTime(SCREENSHOT_MS);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.model.setScreenshotShortcuts(new Set());
+            app.press(SHIFT);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
         });
     });
 });

@@ -1,6 +1,7 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
 import { waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
+import { heldModifiers, pressesShortcut, type Modifier } from '../layout/screenshot-keys.js';
 import type { Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
@@ -53,6 +54,9 @@ export class OverlayModel {
     private locks = NO_LOCKS;
     /** The lights told last, to tell only what changes. */
     private lights = '';
+    private screenshots: ReadonlySet<string> = new Set();
+    /** What each key held right now does as a modifier, on the layer where it was pressed. */
+    private readonly modifiers = new Map<string, readonly Modifier[]>();
 
     constructor(
         scheduler: Scheduler,
@@ -93,11 +97,16 @@ export class OverlayModel {
             this.layout = current;
             this.baseLayer.setTemporaryLayers(autoMouseLayers(current), oneShotLayers(current));
         }
-        this.layer = connected ? keyboard.layer : null;
+        const layer = connected ? keyboard.layer : null;
+        if (layer !== this.layer) {
+            this.layer = layer;
+            this.visibility.layerChanged();
+        }
         if (connected) {
             this.baseLayer.setLayer(this.layer);
         } else {
             this.baseLayer.reset();
+            this.modifiers.clear();
         }
         this.update();
     }
@@ -136,13 +145,20 @@ export class OverlayModel {
         this.refresh();
     }
 
+    /** The shortcuts that hide the overlay when the keyboard presses them, as `shortcutSet()` gives them. */
+    setScreenshotShortcuts(shortcuts: ReadonlySet<string>): void {
+        this.screenshots = shortcuts;
+    }
+
     /** Only the keys held right now are known: they tell when the keyboard rests, and light up. */
     handleKey({ row, col, down }: KeyEvent): void {
         const id = `${row},${col}`;
         if (down) {
+            this.hideForScreenshot(id, row, col);
             this.baseLayer.keyDown(id, this.endsOneShot(row, col));
         } else {
             this.baseLayer.keyUp(id);
+            this.modifiers.delete(id);
         }
         this.update();
     }
@@ -150,12 +166,28 @@ export class OverlayModel {
     /** After suspending, as the keys let go meanwhile would stay lit. */
     forgetKeys(): void {
         this.baseLayer.forgetKeys();
+        this.modifiers.clear();
         this.update();
     }
 
     stop(): void {
         this.baseLayer.reset();
         this.visibility.stop();
+    }
+
+    /** Before anything else: the desktop may be about to take it. */
+    private hideForScreenshot(id: string, row: number, col: number): void {
+        const index = matrixToOryxIndex(row, col);
+        const active = this.activeLayer();
+        if (!active || index === undefined) {
+            return;
+        }
+        const { layout, layer, resting } = active;
+        if (pressesShortcut(layout, layer, index, resting, [...this.modifiers.values()].flat(), this.screenshots)) {
+            this.visibility.hideForScreenshot();
+            this.refresh();
+        }
+        this.modifiers.set(id, heldModifiers(layout, layer, index, resting));
     }
 
     private endsOneShot(row: number, col: number): boolean {
@@ -212,7 +244,7 @@ export class OverlayModel {
     private refresh(): void {
         const active = this.activeLayer();
         const pinned = (this.pinnedByUser || this.previewed) && active !== null;
-        const visible = !this.screenLocked && (pinned || this.visibility.visible);
+        const visible = !this.screenLocked && !this.visibility.takingScreenshot && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
         const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.resting !== shown.resting);
@@ -230,7 +262,7 @@ export class OverlayModel {
         }
         this.visible = visible;
         this.lights = lights;
-        this.onChange({ visible, scene: this.scene, pressed, locks: this.locks });
+        this.onChange({ visible, atOnce: this.visibility.takingScreenshot, scene: this.scene, pressed, locks: this.locks });
     }
 }
 
