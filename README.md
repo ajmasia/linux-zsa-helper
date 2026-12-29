@@ -17,7 +17,8 @@ An app that shows a floating overlay with the characters of the **active layer**
 [ZSA Voyager](https://www.zsa.io/voyager). It is meant to help while you learn your layers: hold a
 layer key, or press a shortcut, and see what every key does right now.
 
-It is the Linux counterpart of ZSA Helper for macOS. It is an app, not a GNOME Shell extension.
+It is the Linux counterpart of [ZSA Helper for macOS](https://github.com/ajmasia/macos-zsa-helper). It is
+an app, not a GNOME Shell extension.
 
 > [!IMPORTANT]
 > **This is an unofficial, community project.** It is not affiliated with, endorsed by or supported by
