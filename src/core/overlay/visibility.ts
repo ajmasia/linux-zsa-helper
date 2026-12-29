@@ -37,7 +37,7 @@ export class LayerVisibility {
         return this.hideTimer.running;
     }
 
-    /** Nothing shows meanwhile. */
+    /** A pinned overlay does not show meanwhile. */
     get takingScreenshot(): boolean {
         return this.screenshotTimer.running;
     }
@@ -48,14 +48,7 @@ export class LayerVisibility {
         this.hideTimer.cancel();
         this.visible = false;
         this.dismissed = true;
-        this.screenshotTimer.start(() => {
-            // A layer that is about to hide is not worth showing again.
-            if (this.hideTimer.running) {
-                this.hideTimer.cancel();
-                this.visible = false;
-            }
-            this.onChange();
-        }, SCREENSHOT_MS);
+        this.screenshotTimer.start(this.onChange, SCREENSHOT_MS);
     }
 
     layerChanged(): void {

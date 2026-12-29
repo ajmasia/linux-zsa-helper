@@ -17,21 +17,49 @@ const NAMED_MODIFIERS: Readonly<Record<string, Modifier>> = {
     mod4: 'gui',
 };
 
-/** The names of GTK for the keys that Oryx calls otherwise. Letters, digits and F1 to F24 have the same one. */
+/** The names of GTK for the keys that Oryx calls otherwise. Letters, digits and F1 to F12 have the same one. */
 const KEY_NAMES: Readonly<Record<string, string>> = {
-    PSCR: 'print',
-    PRINT_SCREEN: 'print',
-    SPC: 'space',
-    SPACE: 'space',
-    ENT: 'return',
-    ENTER: 'return',
-    INS: 'insert',
-    INSERT: 'insert',
-    PAUS: 'pause',
-    PAUSE: 'pause',
-    SCRL: 'scroll_lock',
-    SCROLL_LOCK: 'scroll_lock',
+    ...sameName('print', 'PSCR', 'PRINT_SCREEN'),
+    ...sameName('space', 'SPC', 'SPACE'),
+    ...sameName('return', 'ENT', 'ENTER'),
+    ...sameName('tab', 'TAB'),
+    ...sameName('escape', 'ESC', 'ESCAPE'),
+    ...sameName('backspace', 'BSPC', 'BSPACE', 'BACKSPACE'),
+    ...sameName('delete', 'DEL', 'DELETE'),
+    ...sameName('insert', 'INS', 'INSERT'),
+    ...sameName('home', 'HOME'),
+    ...sameName('end', 'END'),
+    ...sameName('page_up', 'PGUP', 'PAGE_UP'),
+    ...sameName('page_down', 'PGDN', 'PAGE_DOWN'),
+    ...sameName('left', 'LEFT'),
+    ...sameName('right', 'RIGHT', 'RGHT'),
+    ...sameName('up', 'UP'),
+    ...sameName('down', 'DOWN'),
+    ...sameName('pause', 'PAUS', 'PAUSE'),
+    ...sameName('scroll_lock', 'SCRL', 'SCROLL_LOCK'),
+    ...sameName('minus', 'MINS', 'MINUS'),
+    ...sameName('equal', 'EQL', 'EQUAL'),
+    ...sameName('bracketleft', 'LBRC', 'LEFT_BRACKET'),
+    ...sameName('bracketright', 'RBRC', 'RIGHT_BRACKET'),
+    ...sameName('backslash', 'BSLS', 'BACKSLASH'),
+    ...sameName('semicolon', 'SCLN', 'SEMICOLON'),
+    ...sameName('apostrophe', 'QUOT', 'QUOTE'),
+    ...sameName('grave', 'GRV', 'GRAVE'),
+    ...sameName('comma', 'COMM', 'COMMA'),
+    ...sameName('period', 'DOT'),
+    ...sameName('slash', 'SLSH', 'SLASH'),
+    // What the keyboard maps of Linux make of them.
+    ...sameName('xf86tools', 'F13'),
+    ...sameName('xf86launch5', 'F14'),
+    ...sameName('xf86launch6', 'F15'),
+    ...sameName('xf86launch7', 'F16'),
+    ...sameName('xf86launch8', 'F17'),
+    ...sameName('xf86launch9', 'F18'),
 };
+
+function sameName(name: string, ...oryx: string[]): Record<string, string> {
+    return Object.fromEntries(oryx.map(code => [code, name]));
+}
 
 /** What an action holds down as a modifier. The right Alt is AltGr, which these shortcuts do not have. */
 const MODIFIER_CODES: Readonly<Record<string, readonly Modifier[]>> = {
@@ -42,6 +70,16 @@ const MODIFIER_CODES: Readonly<Record<string, readonly Modifier[]>> = {
     MEH_T: ['ctrl', 'shift', 'alt'],
     ALL_T: MODIFIERS,
     HYPR_T: MODIFIERS,
+};
+
+/** The ones of a one-shot modifier, such as `MOD_LCTL | MOD_LSFT`. */
+const MODIFIER_BITS: Readonly<Record<string, readonly Modifier[]>> = {
+    ...codes('shift', 'MOD_LSFT', 'MOD_RSFT'),
+    ...codes('ctrl', 'MOD_LCTL', 'MOD_RCTL'),
+    ...codes('alt', 'MOD_LALT'),
+    ...codes('gui', 'MOD_LGUI', 'MOD_RGUI'),
+    MOD_MEH: ['ctrl', 'shift', 'alt'],
+    MOD_HYPR: MODIFIERS,
 };
 
 function codes(modifier: Modifier, ...names: string[]): Record<string, readonly Modifier[]> {
@@ -66,31 +104,42 @@ function combination(modifiers: readonly Modifier[], name: string): string {
     return [...MODIFIERS.filter(modifier => modifiers.includes(modifier)), name].join('+');
 }
 
-/** The modifiers that a key holds while it is down, also when it does something else if tapped. */
-export function heldModifiers(layout: Layout, layer: number, keyIndex: number, resting: number): readonly Modifier[] {
+/** The modifiers that a key holds while it is down, also when it does something else if tapped, or that it leaves for the next one. */
+export function modifiersOf(layout: Layout, layer: number, keyIndex: number, resting: number): { held: readonly Modifier[]; oneShot: boolean } {
     const found = effectiveKey(layout, layer, keyIndex, resting)?.action;
-    return [found?.tap, found?.hold].flatMap(action =>
-        action && Object.hasOwn(MODIFIER_CODES, action.code) ? [...MODIFIER_CODES[action.code]!, ...modifiersOf(action)] : [],
-    );
+    const held = [found?.tap, found?.hold].flatMap(action => {
+        if (action?.code === 'OSM') {
+            return (action.modifier?.match(/MOD_[A-Z]+/g) ?? []).flatMap(bit => (Object.hasOwn(MODIFIER_BITS, bit) ? MODIFIER_BITS[bit]! : []));
+        }
+        return action && Object.hasOwn(MODIFIER_CODES, action.code) ? [...MODIFIER_CODES[action.code]!, ...around(action)] : [];
+    });
+    return { held, oneShot: found?.tap?.code === 'OSM' };
 }
 
-/** Whether a key presses one of the shortcuts, tapped or held, with the modifiers of the others that are down. */
-export function pressesShortcut(
+/**
+ * Whether a key presses one of the shortcuts, with the modifiers of the others that are down. `hold`: only if it is held,
+ * as it does something else when tapped. The other way round it is `press`: the desktop would be faster than knowing it.
+ */
+export function shortcutUse(
     layout: Layout,
     layer: number,
     keyIndex: number,
     resting: number,
     held: readonly Modifier[],
     shortcuts: ReadonlySet<string>,
-): boolean {
+): 'press' | 'hold' | null {
     const found = effectiveKey(layout, layer, keyIndex, resting)?.action;
-    return [found?.tap, found?.hold].some(action => {
+    const presses = (action: Action | undefined) => {
         const name = action && !action.modifiers?.altGr ? nameOf(action.code) : null;
-        return name !== null && shortcuts.has(combination([...held, ...modifiersOf(action!)], name));
-    });
+        return name !== null && shortcuts.has(combination([...held, ...around(action!)], name));
+    };
+    if (presses(found?.tap)) {
+        return 'press';
+    }
+    return presses(found?.hold) ? 'hold' : null;
 }
 
-function modifiersOf({ modifiers }: Action): Modifier[] {
+function around({ modifiers }: Action): Modifier[] {
     return MODIFIERS.filter(modifier => modifiers?.[modifier]);
 }
 
@@ -99,5 +148,5 @@ function nameOf(code: string): string | null {
     if (Object.hasOwn(KEY_NAMES, name)) {
         return KEY_NAMES[name]!;
     }
-    return /^([A-Z0-9]|F\d{1,2})$/.test(name) ? name.toLowerCase() : null;
+    return /^([A-Z0-9]|F[1-9]|F1[0-2])$/.test(name) ? name.toLowerCase() : null;
 }

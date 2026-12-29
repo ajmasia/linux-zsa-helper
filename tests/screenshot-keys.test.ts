@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Key, Layout } from '../src/core/layout/model.js';
-import { heldModifiers, pressesShortcut, shortcutSet } from '../src/core/layout/screenshot-keys.js';
+import { modifiersOf, shortcutSet, shortcutUse } from '../src/core/layout/screenshot-keys.js';
 
 const OFF = { ctrl: false, shift: false, alt: false, altGr: false, gui: false };
 const GNOME = shortcutSet(['Print', '<Shift>Print', '<Alt>Print', '<Shift><Super>c']);
@@ -12,7 +12,7 @@ const layoutWith = (...layers: Key[]): Layout => ({
     layers: layers.map((key, index) => ({ index, title: '', keys: [key] })),
     navigators: [],
 });
-const presses = (key: Key, held: Parameters<typeof pressesShortcut>[4] = [], shortcuts = GNOME) => pressesShortcut(layoutWith(key), 0, 0, 0, held, shortcuts);
+const presses = (key: Key, held: Parameters<typeof shortcutUse>[4] = [], shortcuts = GNOME) => shortcutUse(layoutWith(key), 0, 0, 0, held, shortcuts);
 const print: Action = { code: 'KC_PSCR' };
 
 describe('shortcutSet', () => {
@@ -26,38 +26,48 @@ describe('shortcutSet', () => {
     });
 });
 
-describe('pressesShortcut', () => {
+describe('shortcutUse', () => {
     it('finds the key, tapped or held, with its modifiers', () => {
-        expect(presses({ tap: print })).toBe(true);
-        expect(presses({ tap: { code: 'KC_A' }, hold: print })).toBe(true);
-        expect(presses({ tap: { ...print, modifiers: { ...OFF, shift: true } } })).toBe(true);
-        expect(presses({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true, gui: true } } })).toBe(true);
+        expect(presses({ tap: print })).toBe('press');
+        expect(presses({ tap: { code: 'KC_A' }, hold: print })).toBe('hold');
+        expect(presses({ tap: print, hold: { code: 'MO', layer: 3 } })).toBe('press');
+        expect(presses({ tap: { ...print, modifiers: { ...OFF, shift: true } } })).toBe('press');
+        expect(presses({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true, gui: true } } })).toBe('press');
     });
 
     it('leaves the other keys alone', () => {
-        expect(presses({ tap: { code: 'KC_C' } })).toBe(false);
-        expect(presses({ tap: { ...print, modifiers: { ...OFF, ctrl: true } } })).toBe(false);
-        expect(presses({ tap: { ...print, modifiers: { ...OFF, altGr: true } } })).toBe(false);
-        expect(presses({ doubleTap: print })).toBe(false);
-        expect(presses({})).toBe(false);
-        expect(presses({ tap: { code: 'constructor' } })).toBe(false);
-        expect(presses({ tap: print }, [], new Set())).toBe(false);
+        expect(presses({ tap: { code: 'KC_C' } })).toBe(null);
+        expect(presses({ tap: { ...print, modifiers: { ...OFF, ctrl: true } } })).toBe(null);
+        expect(presses({ tap: { ...print, modifiers: { ...OFF, altGr: true } } })).toBe(null);
+        expect(presses({ doubleTap: print })).toBe(null);
+        expect(presses({})).toBe(null);
+        expect(presses({ tap: { code: 'constructor' } })).toBe(null);
+        expect(presses({ tap: print }, [], new Set())).toBe(null);
     });
 
     it('counts the modifiers of the other keys that are down', () => {
-        expect(presses({ tap: { code: 'KC_C' } }, ['gui', 'shift'])).toBe(true);
-        expect(presses({ tap: { code: 'KC_C' } }, ['gui'])).toBe(false);
-        expect(presses({ tap: print }, ['ctrl'])).toBe(false);
+        expect(presses({ tap: { code: 'KC_C' } }, ['gui', 'shift'])).toBe('press');
+        expect(presses({ tap: { code: 'KC_C' } }, ['gui'])).toBe(null);
+        expect(presses({ tap: print }, ['ctrl'])).toBe(null);
+    });
+
+    it('knows the keys by the names of the desktop', () => {
+        const shortcuts = shortcutSet(['<Super>Tab', '<Super>comma', '<Super>Home', 'XF86Tools', 'F12']);
+        const gui = { ...OFF, gui: true };
+        for (const tap of [{ code: 'KC_TAB', modifiers: gui }, { code: 'KC_COMMA', modifiers: gui }, { code: 'KC_HOME', modifiers: gui }, { code: 'KC_F13' }, { code: 'KC_F12' }]) {
+            expect(presses({ tap }, [], shortcuts)).toBe('press');
+        }
+        expect(presses({ tap: { code: 'KC_F13' } }, [], shortcutSet(['F13']))).toBe(null);
     });
 
     it('looks under a transparent key', () => {
-        expect(pressesShortcut(layoutWith({ tap: print }, {}), 1, 0, 0, [], GNOME)).toBe(true);
-        expect(pressesShortcut(layoutWith({ tap: print }, { tap: { code: 'KC_NO' } }), 1, 0, 0, [], GNOME)).toBe(false);
+        expect(shortcutUse(layoutWith({ tap: print }, {}), 1, 0, 0, [], GNOME)).toBe('press');
+        expect(shortcutUse(layoutWith({ tap: print }, { tap: { code: 'KC_NO' } }), 1, 0, 0, [], GNOME)).toBe(null);
     });
 });
 
-describe('heldModifiers', () => {
-    const held = (key: Key) => heldModifiers(layoutWith(key), 0, 0, 0);
+describe('modifiersOf', () => {
+    const held = (key: Key) => modifiersOf(layoutWith(key), 0, 0, 0).held;
 
     it('tells the ones of a modifier, of a letter that is one when held, and of several at once', () => {
         expect(held({ tap: { code: 'KC_LEFT_SHIFT' } })).toEqual(['shift']);
@@ -70,5 +80,13 @@ describe('heldModifiers', () => {
         expect(held({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true } } })).toEqual([]);
         expect(held({ tap: { code: 'KC_RIGHT_ALT' } })).toEqual([]);
         expect(held({})).toEqual([]);
+    });
+
+    it('tells the one-shot ones, which are also for the next key', () => {
+        const oneShot = (modifier?: string) => modifiersOf(layoutWith({ tap: { code: 'OSM', ...(modifier && { modifier }) } }), 0, 0, 0);
+        expect(oneShot('MOD_LCTL | MOD_LSFT')).toEqual({ held: ['ctrl', 'shift'], oneShot: true });
+        expect(oneShot('MOD_RALT').held).toEqual([]);
+        expect(oneShot().held).toEqual([]);
+        expect(modifiersOf(layoutWith({ tap: { code: 'KC_LSFT' } }), 0, 0, 0).oneShot).toBe(false);
     });
 });

@@ -193,13 +193,13 @@ rm -r ~/.local/share/zsa-helper
 | Pin the overlay | `Super + Alt + K` |
 | Show while a layer is held | On |
 | Delay to show / to hide | 150 ms / 300 ms |
+| Hide when taking a screenshot | On, for keys that press, tapped or held, a shortcut of GNOME for it, or one of yours whose command has *screenshot* |
 | Bring back the base layer | On |
 | **Layers** | |
 | Base layer | Automatic: the one the keyboard rests on |
 | Show these layers | All |
 | **Appearance** | |
 | Opacity / size | 92 % / 100 % |
-| Hide when taking a screenshot | On, for keys that press a shortcut of GNOME for it, or one of yours whose command has *screenshot* |
 | Show keys only | Off |
 | Light up pressed keys | On |
 | Position | Bottom center |
