@@ -32,6 +32,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - `pnpm deb` builds the package for Debian in `build/`, and `packaging/debian/check.sh` installs, starts and removes it in
   a container. `packaging/arch/PKGBUILD` builds the last commit, and `packaging/arch/check.sh` does the same with it.
   `packaging/install.sh` has the files of every package.
+- `nix build` builds the flake, and `nix flake check` also starts the app in a NixOS virtual machine. After a change in
+  `pnpm-lock.yaml`, the hash in `packaging/nix/package.nix` has to change too.
 - `src/core/` is pure TypeScript, with no `gi://` imports, tested with Vitest (`tests/`). What needs GJS
   is tested with GJS (`tests-gjs/`).
 - The overlay is a process of its own (`src/overlay/`), as it needs X11 and the window does not. The app
