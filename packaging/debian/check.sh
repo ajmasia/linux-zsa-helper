@@ -30,24 +30,7 @@ check 'the icon of the entry is there' test -f "/usr/share/icons/hicolor/scalabl
 check 'the settings are known' sh -c 'gsettings list-keys dev.ajmasia.ZsaHelper >/dev/null'
 check 'the rule of the keyboard is right' udevadm verify --no-style /usr/lib/udev/rules.d/70-zsa-helper.rules
 
-cat >/tmp/start.sh <<'START'
-zsa-helper >/tmp/app.log 2>&1 &
-app=$!
-owned() { gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus -m org.freedesktop.DBus.NameHasOwner dev.ajmasia.ZsaHelper | grep -q true; }
-for _ in $(seq 50); do owned && break; sleep 0.2; done
-owned || exit 1
-overlay() { pgrep -f 'zsa-helper/.*overlay/main.js'; }
-for _ in $(seq 50); do overlay >/dev/null && break; sleep 0.2; done
-first="$(overlay)" || exit 1
-# The app starts it again if it fails, so it has to be the same one.
-sleep 4
-[[ "$(overlay)" == "$first" ]] || exit 1
-! grep 'JS ERROR' /tmp/app.log || exit 1
-gapplication action dev.ajmasia.ZsaHelper quit
-wait "$app"
-START
-start() { timeout 40 runuser -u tester -- env HOME=/home/tester xvfb-run -a dbus-run-session -- bash /tmp/start.sh || { cat /tmp/app.log; return 1; }; }
-check 'zsa-helper starts the app and its overlay, and quits well' start
+check 'zsa-helper starts the app and its overlay, and quits well' "$(dirname "$0")/../check-start.sh" tester
 
 check 'it is removed' apt-get -qq purge -y zsa-helper
 files >/tmp/after

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A package for Arch, built from the repository with `makepkg`.
 - The base layer comes back when the keyboard is plugged in again. Without power, the keyboard forgets it and starts on the first one. Nothing is saved on the
   keyboard, and it can be switched off. It needs recent firmware, which says its layer on connecting.
 - The base layer of the overlay, the one on which it hides, can be chosen for each layout. By default, it is the one the keyboard rests on.
