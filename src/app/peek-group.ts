@@ -46,7 +46,7 @@ export class PeekGroup {
         if (layout !== this.layout) {
             this.layout = layout;
             this.group.visible = layout !== null;
-            this.setChoosing(false);
+            this.cancel();
         }
     }
 
@@ -60,10 +60,16 @@ export class PeekGroup {
         window.add_controller(typing);
         window.connect('notify::is-active', () => {
             if (!window.isActive) {
-                this.setChoosing(false);
-                this.chosen = null;
+                this.cancel();
             }
         });
+    }
+
+    /** What is typed from now on is for something else. */
+    cancel(): void {
+        this.stopWaiting();
+        this.chosen = null;
+        this.setChoosing(false);
     }
 
     /** `clicks`: it is a button of the mouse, which the user needs for the window. */

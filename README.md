@@ -83,7 +83,8 @@ an app, not a GNOME Shell extension.
 
 - It never listens to keyboards that are not from ZSA. What another ZSA keyboard says is dropped, as only the Voyager is
   supported.
-- Key presses only light up keys: they are never saved, logged or sent anywhere. Other X11 apps could see which
+- Key presses only light up keys, and show or hide the overlay: they are never saved, logged or sent anywhere, except for the place of the key that
+  you choose to see a hidden layer. Other X11 apps could see which
   keys are lit while the overlay is on the screen, which *Light up pressed keys* switches off.
 - It never changes the configuration of the keyboard. The only thing it does to it is turning the base
   layer on again, which saves nothing and can be switched off.

@@ -948,6 +948,16 @@ describe('OverlayModel', () => {
             expect(app.seen()).toEqual(['Practice', null]);
         });
 
+        it('does not show it with a key that takes a screenshot', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_PSCR' } } } }));
+            app.model.setRules(rules);
+            app.model.setScreenshotShortcuts(shortcutSet(['Print']));
+            app.rest(0);
+            app.hold(2);
+            app.press();
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true });
+        });
+
         it('keeps the keyboard unplugged from showing it', () => {
             const { model, press, seen } = onLayer(2);
             press();

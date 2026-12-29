@@ -1230,6 +1230,15 @@ async function checkPeek() {
     set('quiet-layers', "{'aOa9o': [uint32 1]}");
     GLib.file_set_contents(`${KEYBOARD}-press`, 'Choose…');
     check('it asks for a key', await until(() => written('app', 'Key: Press a key on the Voyager') === 1));
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'general');
+    await wait(400);
+    GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
+    await wait(400);
+    check('it stops asking in another tab', written('app', 'Key: None') > 1 && written('app', 'Key: Left half, row 2, column 1') === 0);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'layers');
+    await wait(300);
+    GLib.file_set_contents(`${KEYBOARD}-press`, 'Choose…');
+    await until(() => written('app', 'Key: Press a key on the Voyager') === 2);
     // What the key types must not press the button again, nor another one.
     GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
     typist.notify_keyval(now(), Clutter.KEY_space, Clutter.KeyState.PRESSED);
@@ -1238,7 +1247,7 @@ async function checkPeek() {
     check('the key pressed is the chosen one', await until(() => written('app', 'Key: Left half, row 2, column 1') === 1));
     await wait(500);
     await screenshot('chosen');
-    check('what it types does not press a button', written('app', 'Key: Press a key on the Voyager') === 1);
+    check('what it types does not press a button', written('app', 'Key: Press a key on the Voyager') === 2);
     const main = windows()[0];
     main.delete(global.get_current_time());
     await until(() => windows().length === 0);
@@ -1258,7 +1267,7 @@ async function checkPeek() {
     launch();
     await until(() => windows().length === 1);
     GLib.file_set_contents(`${KEYBOARD}-press`, 'Remove the key');
-    check('the key can be removed', await until(() => written('app', 'Key: None') > 1));
+    check('the key can be removed', await until(() => written('app', 'Key: None') > 2));
     quit();
     check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();

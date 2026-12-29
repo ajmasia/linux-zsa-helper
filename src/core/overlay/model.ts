@@ -174,8 +174,9 @@ export class OverlayModel {
     handleKey({ row, col, down }: KeyEvent): void {
         const id = `${row},${col}`;
         if (down) {
-            this.lookForScreenshot(id, row, col);
-            this.peek(row, col);
+            if (!this.lookForScreenshot(id, row, col)) {
+                this.peek(row, col);
+            }
             this.baseLayer.keyDown(id, this.endsOneShot(row, col));
         } else {
             this.baseLayer.keyUp(id);
@@ -221,12 +222,12 @@ export class OverlayModel {
         }
     }
 
-    /** Before anything else: the desktop may be about to take it. */
-    private lookForScreenshot(id: string, row: number, col: number): void {
+    /** Before anything else: the desktop may be about to take it. Whether the key is one for it. */
+    private lookForScreenshot(id: string, row: number, col: number): boolean {
         const index = matrixToOryxIndex(row, col);
         const active = this.activeLayer();
         if (!active || index === undefined) {
-            return;
+            return false;
         }
         const { layout, layer, resting } = active;
         const useWith = (modifiers: readonly Modifier[]) => shortcutUse(layout, layer, index, resting, modifiers, this.screenshots);
@@ -243,6 +244,7 @@ export class OverlayModel {
         if (this.endsOneShot(row, col) && !isLayerKey(layout, layer, index, resting)) {
             this.oneShotModifiers = [];
         }
+        return use !== null;
     }
 
     /** `heldMs`: how long a key that does something else when tapped has to be down. */

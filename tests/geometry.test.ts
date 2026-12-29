@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardSize, navigatorRect, type UnitRect } from '../src/core/geometry/navigator.js';
-import { matrixToOryxIndex, VOYAGER_HEIGHT, VOYAGER_KEYS, VOYAGER_WIDTH } from '../src/core/geometry/voyager.js';
+import { keyPlaceName, matrixToOryxIndex, VOYAGER_HEIGHT, VOYAGER_KEYS, VOYAGER_WIDTH } from '../src/core/geometry/voyager.js';
 import { readFixture, readJsonFixture, realLayout } from './helpers.js';
 
 /** Index in QMK's `LAYOUT` (rows interleave both halves) for an Oryx key index. */
@@ -110,5 +110,15 @@ describe('Navigator geometry', () => {
             width: VOYAGER_WIDTH,
             height: VOYAGER_HEIGHT,
         });
+    });
+});
+
+describe('keyPlaceName', () => {
+    it('tells where a key is, in both halves and the thumbs', () => {
+        expect([0, 6, 23, 24, 25].map(keyPlaceName)).toEqual([
+            'Left half, row 1, column 1', 'Left half, row 2, column 1', 'Left half, row 4, column 6', 'Left thumb, key 1', 'Left thumb, key 2',
+        ]);
+        expect([26, 49, 50, 51].map(keyPlaceName)).toEqual(['Right half, row 1, column 1', 'Right half, row 4, column 6', 'Right thumb, key 1', 'Right thumb, key 2']);
+        expect([52, -1].map(keyPlaceName)).toEqual([null, null]);
     });
 });

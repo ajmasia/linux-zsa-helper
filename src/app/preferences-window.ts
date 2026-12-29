@@ -131,7 +131,10 @@ export class PreferencesWindow {
         const tell = () => onAppearance(this.window.visible && this.window.isActive && stack.visibleChildName === 'appearance');
         this.window.connect('notify::visible', tell);
         this.window.connect('notify::is-active', tell);
-        stack.connect('notify::visible-child-name', tell);
+        stack.connect('notify::visible-child-name', () => {
+            tell();
+            this.peek.cancel();
+        });
     }
 
     private overlayGroup(): Adw.PreferencesGroup {
