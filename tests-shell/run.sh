@@ -18,7 +18,7 @@ results="$(realpath -m "${1:-$boxes/results}")"
 # name, check, scale of each monitor, options of the shell
 run() {
     local box="$boxes/$1" out="$results/$1"
-    mkdir -p "$out" "$box"/{home,config,cache,state} "$box/data/gnome-shell/extensions"
+    mkdir -p "$out" "$box"/{home,config,cache,state,tmp} "$box/data/gnome-shell/extensions"
     mkdir -m 700 "$box/run"
     # What an earlier run left would be counted again, and its orders obeyed.
     rm -f "$out"/*.{txt,log,err,png} "$out"/keyboard*
@@ -38,7 +38,7 @@ run() {
     env -i PATH=/usr/bin:/bin LANG=C.UTF-8 USER="$USER" SHELL=/bin/bash \
         XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
         HOME="$box/home" XDG_CONFIG_HOME="$box/config" XDG_DATA_HOME="$box/data" \
-        XDG_CACHE_HOME="$box/cache" XDG_STATE_HOME="$box/state" XDG_RUNTIME_DIR="$box/run" \
+        XDG_CACHE_HOME="$box/cache" XDG_STATE_HOME="$box/state" XDG_RUNTIME_DIR="$box/run" TMPDIR="$box/tmp" \
         PROBE_CHECK="$2" PROBE_SCALES="$3" PROBE_OUT="$out" SHELL_OPTIONS="${4:-}" \
         PROBE_APP="$here/../dist-tests/tests-shell/fake-app.js" PROBE_TARGET="$here/../dist-tests/tests-shell/target.js" \
         dbus-run-session -- bash -c '

@@ -5,6 +5,7 @@
 set -euo pipefail
 
 root="$(realpath -m "${1:?the root of the package is missing}")"
+root="${root%/}"
 prefix="${2:-/usr}"
 cd "$(dirname "$0")/.."
 

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A flake with the package and a module for NixOS.
 - A package for Arch, built from the repository with `makepkg`.
 - The base layer comes back when the keyboard is plugged in again. Without power, the keyboard forgets it and starts on the first one. Nothing is saved on the
   keyboard, and it can be switched off. It needs recent firmware, which says its layer on connecting.
