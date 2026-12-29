@@ -116,7 +116,16 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus; drop: Drop 
             if (!line || process !== this.process) {
                 return;
             }
-            this.emit('drop', JSON.parse(new TextDecoder().decode(line)) as Drop);
+            const text = new TextDecoder().decode(line);
+            let drop: Drop;
+            try {
+                drop = JSON.parse(text) as Drop;
+            } catch {
+                // Something else that a library printed.
+                console.warn(`[zsa-helper] the overlay said: ${text}`);
+                continue;
+            }
+            this.emit('drop', drop);
         }
     }
 

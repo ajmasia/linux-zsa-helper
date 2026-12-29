@@ -93,7 +93,7 @@ describe('findCookie', () => {
 
     it('tells where the overlay was dropped, each time', async () => {
         const drops: unknown[] = [];
-        const overlay = new OverlayProcess(['sh', '-c', `echo ready; echo '{"spot":{"x":0.5,"y":0},"connector":null}'; echo '{"spot":{"x":0,"y":1},"connector":"DP-1"}'; cat`]);
+        const overlay = new OverlayProcess(['sh', '-c', `echo ready; echo noise; echo '{"spot":{"x":0.5,"y":0},"connector":null}'; echo '{"spot":{"x":0,"y":1},"connector":"DP-1"}'; cat`]);
         overlay.on('drop', drop => drops.push(drop));
         overlay.start();
         await waitFor(() => drops.length === 2, 'the drops');

@@ -30,7 +30,7 @@ an app, not a GNOME Shell extension.
 ## Features
 
 - **Live layer overlay.** Reads the active layer straight from the keyboard and draws it with the
-  Voyager's real geometry. It never takes focus, clicks go through it, and it also shows over
+  Voyager's real geometry. It never takes focus, clicks go through it unless you want to drag it, and it also shows over
   full-screen apps.
 - **Shows up when you need it.** It appears while you hold a layer key and fades out when you
   return to the base layer. `Super + Alt + K` pins it open.
