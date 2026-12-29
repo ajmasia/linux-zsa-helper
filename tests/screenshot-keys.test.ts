@@ -33,12 +33,12 @@ describe('shortcutUse', () => {
         expect(presses({ tap: print, hold: { code: 'MO', layer: 3 } })).toBe('press');
         expect(presses({ tap: { ...print, modifiers: { ...OFF, shift: true } } })).toBe('press');
         expect(presses({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true, gui: true } } })).toBe('press');
+        expect(presses({ tap: { ...print, modifiers: { ...OFF, altGr: true } } })).toBe('press');
     });
 
     it('leaves the other keys alone', () => {
         expect(presses({ tap: { code: 'KC_C' } })).toBe(null);
         expect(presses({ tap: { ...print, modifiers: { ...OFF, ctrl: true } } })).toBe(null);
-        expect(presses({ tap: { ...print, modifiers: { ...OFF, altGr: true } } })).toBe(null);
         expect(presses({ doubleTap: print })).toBe(null);
         expect(presses({})).toBe(null);
         expect(presses({ tap: { code: 'constructor' } })).toBe(null);
@@ -78,14 +78,13 @@ describe('modifiersOf', () => {
 
     it('tells none for the rest', () => {
         expect(held({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true } } })).toEqual([]);
-        expect(held({ tap: { code: 'KC_RIGHT_ALT' } })).toEqual([]);
         expect(held({})).toEqual([]);
     });
 
     it('tells the one-shot ones, which are also for the next key', () => {
         const oneShot = (modifier?: string) => modifiersOf(layoutWith({ tap: { code: 'OSM', ...(modifier && { modifier }) } }), 0, 0, 0);
-        expect(oneShot('MOD_LCTL | MOD_LSFT')).toEqual({ held: ['ctrl', 'shift'], oneShot: true });
-        expect(oneShot('MOD_RALT').held).toEqual([]);
+        expect(oneShot('MOD_LCTL | MOD_LSFT')).toEqual({ held: ['ctrl', 'shift'], whenHeld: false, oneShot: true });
+        expect(oneShot('MOD_RALT').held).toEqual(['alt']);
         expect(oneShot().held).toEqual([]);
         expect(modifiersOf(layoutWith({ tap: { code: 'KC_LSFT' } }), 0, 0, 0).oneShot).toBe(false);
     });

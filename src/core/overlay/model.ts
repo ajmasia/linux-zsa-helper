@@ -1,7 +1,7 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
-import { waitsForNextKey } from '../labels/resolve.js';
+import { isLayerKey, waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
-import { modifiersOf, shortcutUse, type Modifier } from '../layout/screenshot-keys.js';
+import { modifiersOf, shortcutUse, type HeldModifiers, type Modifier } from '../layout/screenshot-keys.js';
 import { Timer, type Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
@@ -59,7 +59,9 @@ export class OverlayModel {
     private lights = '';
     private screenshots: ReadonlySet<string> = new Set();
     /** What each key held right now does as a modifier, on the layer where it was pressed. */
-    private readonly modifiers = new Map<string, readonly Modifier[]>();
+    private readonly modifiers = new Map<string, HeldModifiers & { since: number }>();
+    /** The last key that went down. */
+    private lastKey = '';
     /** Tapped, they go with the next key. */
     private oneShotModifiers: readonly Modifier[] = [];
     /** The key that takes a screenshot if it is held a bit more. */
@@ -169,7 +171,7 @@ export class OverlayModel {
             this.baseLayer.keyDown(id, this.endsOneShot(row, col));
         } else {
             this.baseLayer.keyUp(id);
-            this.modifiers.delete(id);
+            this.letGoModifiers(id);
             if (id === this.undecidedKey) {
                 this.undecidedTimer.cancel();
             }
@@ -198,19 +200,32 @@ export class OverlayModel {
             return;
         }
         const { layout, layer, resting } = active;
-        const use = shortcutUse(layout, layer, index, resting, [...this.modifiers.values(), this.oneShotModifiers].flat(), this.screenshots);
+        const use = shortcutUse(layout, layer, index, resting, this.heldModifiers(), this.screenshots);
         if (use === 'press') {
             this.hideForScreenshot();
         } else if (use === 'hold') {
             this.undecidedKey = id;
             this.undecidedTimer.start(() => this.hideForScreenshot(), HELD_MS);
         }
-        const { held, oneShot } = modifiersOf(layout, layer, index, resting);
-        this.modifiers.set(id, held);
-        if (oneShot) {
-            this.oneShotModifiers = [...this.oneShotModifiers, ...held];
-        } else if (held.length === 0) {
+        this.modifiers.set(id, { ...modifiersOf(layout, layer, index, resting), since: Date.now() });
+        this.lastKey = id;
+        if (this.endsOneShot(row, col) && !isLayerKey(layout, layer, index, resting)) {
             this.oneShotModifiers = [];
+        }
+    }
+
+    private heldModifiers(): Modifier[] {
+        const now = Date.now();
+        const held = [...this.modifiers.values()].filter(({ whenHeld, since }) => !whenHeld || now - since >= HELD_MS);
+        return [...held.flatMap(modifiers => modifiers.held), ...this.oneShotModifiers];
+    }
+
+    /** One-shot modifiers stay for the next key, unless they were held for another one. */
+    private letGoModifiers(id: string): void {
+        const modifiers = this.modifiers.get(id);
+        this.modifiers.delete(id);
+        if (modifiers?.oneShot && id === this.lastKey) {
+            this.oneShotModifiers = [...this.oneShotModifiers, ...modifiers.held];
         }
     }
 

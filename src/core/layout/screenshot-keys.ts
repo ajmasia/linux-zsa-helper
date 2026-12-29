@@ -61,11 +61,11 @@ function sameName(name: string, ...oryx: string[]): Record<string, string> {
     return Object.fromEntries(oryx.map(code => [code, name]));
 }
 
-/** What an action holds down as a modifier. The right Alt is AltGr, which these shortcuts do not have. */
+/** What an action holds down as a modifier. The right Alt is only AltGr with some keymaps: with the one of the US it is Alt too. */
 const MODIFIER_CODES: Readonly<Record<string, readonly Modifier[]>> = {
     ...codes('shift', 'KC_LEFT_SHIFT', 'KC_LSFT', 'KC_RIGHT_SHIFT', 'KC_RSFT'),
     ...codes('ctrl', 'KC_LEFT_CTRL', 'KC_LCTL', 'KC_RIGHT_CTRL', 'KC_RCTL'),
-    ...codes('alt', 'KC_LEFT_ALT', 'KC_LALT'),
+    ...codes('alt', 'KC_LEFT_ALT', 'KC_LALT', 'KC_RIGHT_ALT', 'KC_RALT'),
     ...codes('gui', 'KC_LEFT_GUI', 'KC_LGUI', 'KC_RIGHT_GUI', 'KC_RGUI'),
     MEH_T: ['ctrl', 'shift', 'alt'],
     ALL_T: MODIFIERS,
@@ -76,7 +76,7 @@ const MODIFIER_CODES: Readonly<Record<string, readonly Modifier[]>> = {
 const MODIFIER_BITS: Readonly<Record<string, readonly Modifier[]>> = {
     ...codes('shift', 'MOD_LSFT', 'MOD_RSFT'),
     ...codes('ctrl', 'MOD_LCTL', 'MOD_RCTL'),
-    ...codes('alt', 'MOD_LALT'),
+    ...codes('alt', 'MOD_LALT', 'MOD_RALT'),
     ...codes('gui', 'MOD_LGUI', 'MOD_RGUI'),
     MOD_MEH: ['ctrl', 'shift', 'alt'],
     MOD_HYPR: MODIFIERS,
@@ -104,16 +104,27 @@ function combination(modifiers: readonly Modifier[], name: string): string {
     return [...MODIFIERS.filter(modifier => modifiers.includes(modifier)), name].join('+');
 }
 
-/** The modifiers that a key holds while it is down, also when it does something else if tapped, or that it leaves for the next one. */
-export function modifiersOf(layout: Layout, layer: number, keyIndex: number, resting: number): { held: readonly Modifier[]; oneShot: boolean } {
+export interface HeldModifiers {
+    held: readonly Modifier[];
+    /** The key does something else when tapped, so they only count once it is held. */
+    whenHeld: boolean;
+    /** Tapped, it leaves them for the next key. */
+    oneShot: boolean;
+}
+
+/** The modifiers that a key holds while it is down. */
+export function modifiersOf(layout: Layout, layer: number, keyIndex: number, resting: number): HeldModifiers {
     const found = effectiveKey(layout, layer, keyIndex, resting)?.action;
-    const held = [found?.tap, found?.hold].flatMap(action => {
+    const modifiersIn = (action: Action | undefined): readonly Modifier[] => {
         if (action?.code === 'OSM') {
             return (action.modifier?.match(/MOD_[A-Z]+/g) ?? []).flatMap(bit => (Object.hasOwn(MODIFIER_BITS, bit) ? MODIFIER_BITS[bit]! : []));
         }
         return action && Object.hasOwn(MODIFIER_CODES, action.code) ? [...MODIFIER_CODES[action.code]!, ...around(action)] : [];
-    });
-    return { held, oneShot: found?.tap?.code === 'OSM' };
+    };
+    const tapped = modifiersIn(found?.tap);
+    return tapped.length > 0
+        ? { held: tapped, whenHeld: false, oneShot: found?.tap?.code === 'OSM' }
+        : { held: modifiersIn(found?.hold), whenHeld: true, oneShot: false };
 }
 
 /**
@@ -130,7 +141,7 @@ export function shortcutUse(
 ): 'press' | 'hold' | null {
     const found = effectiveKey(layout, layer, keyIndex, resting)?.action;
     const presses = (action: Action | undefined) => {
-        const name = action && !action.modifiers?.altGr ? nameOf(action.code) : null;
+        const name = action ? nameOf(action.code) : null;
         return name !== null && shortcuts.has(combination([...held, ...around(action!)], name));
     };
     if (presses(found?.tap)) {
@@ -140,7 +151,7 @@ export function shortcutUse(
 }
 
 function around({ modifiers }: Action): Modifier[] {
-    return MODIFIERS.filter(modifier => modifiers?.[modifier]);
+    return MODIFIERS.filter(modifier => modifiers?.[modifier] || (modifier === 'alt' && modifiers?.altGr));
 }
 
 function nameOf(code: string): string | null {

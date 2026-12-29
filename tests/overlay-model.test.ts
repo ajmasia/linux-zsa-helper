@@ -756,6 +756,67 @@ describe('OverlayModel', () => {
             expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true });
         });
 
+        describe('with several keys', () => {
+            const PLACES = { shift: { row: 1, col: 2 }, homeRow: { row: 1, col: 3 }, layer: { row: 1, col: 4 } };
+            const setUp = (shortcut: string) => {
+                const app = setup(makeLayout({
+                    0: {
+                        [LETTER_INDEX]: { tap: { code: 'KC_C' } },
+                        7: { tap: { code: 'OSM', modifier: 'MOD_LSFT' } },
+                        8: { tap: { code: 'KC_A' }, hold: { code: 'KC_LSFT' } },
+                        9: { hold: { code: 'MO', layer: 3 } },
+                    },
+                }));
+                app.model.setScreenshotShortcuts(shortcutSet([shortcut]));
+                app.rest(0);
+                app.model.togglePin();
+                const tap = (place = LETTER) => {
+                    app.press(place);
+                    app.release(place);
+                };
+                return { ...app, tap, hidden: () => !app.states.at(-1)!.visible };
+            };
+
+            it('counts a letter that is a modifier only once it is held', () => {
+                const quick = setUp('<Shift>c');
+                quick.press(PLACES.homeRow);
+                vi.advanceTimersByTime(60);
+                quick.tap();
+                expect(quick.hidden()).toBe(false);
+                const held = setUp('<Shift>c');
+                held.press(PLACES.homeRow);
+                vi.advanceTimersByTime(HELD_MS);
+                held.tap();
+                expect(held.hidden()).toBe(true);
+                const after = setUp('c');
+                after.press(PLACES.homeRow);
+                after.tap();
+                expect(after.hidden()).toBe(true);
+            });
+
+            it('does not leave for the next key a one-shot modifier that was held for another', () => {
+                const { press, release, tap, hidden } = setUp('<Shift>c');
+                press(PLACES.shift);
+                tap(PLACES.homeRow);
+                release(PLACES.shift);
+                tap();
+                expect(hidden()).toBe(false);
+            });
+
+            it('keeps a one-shot modifier after a layer key, and not after a letter', () => {
+                const layer = setUp('<Shift>c');
+                layer.tap(PLACES.shift);
+                layer.tap(PLACES.layer);
+                layer.tap();
+                expect(layer.hidden()).toBe(true);
+                const letter = setUp('<Shift>c');
+                letter.tap(PLACES.shift);
+                letter.tap(PLACES.homeRow);
+                letter.tap();
+                expect(letter.hidden()).toBe(false);
+            });
+        });
+
         it('counts a one-shot modifier for the next key only', () => {
             const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_C' } }, 7: { tap: { code: 'OSM', modifier: 'MOD_LSFT' } } } }));
             const SHIFT = { row: 1, col: 2 };
