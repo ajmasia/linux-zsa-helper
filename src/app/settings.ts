@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 import type { RememberedLayer, RememberedLayers } from '../core/overlay/base-layer-memory.js';
 import type { Rules } from '../core/overlay/model.js';
 import { connectorFor, type ChosenScreen, type ConnectedScreen, type Screen } from '../core/overlay/screens.js';
-import type { Place, Position } from '../core/overlay/placement.js';
+import type { Place, Position, Spot } from '../core/overlay/placement.js';
 import type { QuietLayers } from '../core/overlay/quiet-layers.js';
 import type { Look } from '../core/overlay/scene.js';
 
@@ -42,7 +42,18 @@ export function lookOf(settings: Gio.Settings): Look {
 
 export function placeOf(settings: Gio.Settings, connected: readonly ConnectedScreen[]): Place {
     const chosen = chosenScreen(settings);
-    return { position: settings.get_string('position') as Position, inUse: chosen === 'in-use', connector: connectorFor(chosen, connected) };
+    const [x, y] = settings.get_value('dragged-place').deepUnpack() as [number, number];
+    return { position: settings.get_string('position') as Position, spot: { x, y }, inUse: chosen === 'in-use', connector: connectorFor(chosen, connected) };
+}
+
+/** Where the user dropped it. Its screen changes only if it was dropped on another. */
+export function saveDrop(settings: Gio.Settings, { x, y }: Spot, screen: ConnectedScreen | null): void {
+    settings.set_value('dragged-place', new GLib.Variant('(dd)', [x, y]));
+    settings.set_string('position', 'custom');
+    if (screen) {
+        const { primary: _primary, ...chosen } = screen;
+        chooseScreen(settings, chosen);
+    }
 }
 
 const PLACE_KEYS = ['position', 'screen'];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaAt, placeOverlay } from '../src/core/overlay/placement.js';
+import { areaAt, placeOverlay, screenUnder, spotOf } from '../src/core/overlay/placement.js';
 
 const area = { x: 1920, y: 32, width: 1920, height: 1048 };
 const size = { width: 900, height: 400 };
@@ -46,5 +46,35 @@ describe('placeOverlay', () => {
         expect(placeOverlay(low, size, 'top-center')).toMatchObject({ y: 48, height: 400 });
         expect(placeOverlay({ ...low, height: 440 }, size, 'top-center').y).toBe(440 - 392);
         expect(placeOverlay({ ...low, height: 440 }, size, 'bottom-center').y).toBe(0);
+    });
+});
+
+describe('a dragged overlay', () => {
+    const frame = (x: number, y: number) => ({ x: area.x + x, y: area.y + y, ...size });
+
+    it('stays where it was dropped', () => {
+        const spot = spotOf(frame(255, 162), area);
+        expect(spot).toEqual({ x: 0.25, y: 0.25 });
+        expect(placeOverlay(area, size, 'custom', spot)).toEqual(frame(255, 162));
+    });
+
+    it('comes back inside the screen', () => {
+        expect(placeOverlay(area, size, 'custom', spotOf(frame(-300, 900), area))).toEqual(frame(0, 648));
+        expect(placeOverlay(area, size, 'custom', spotOf(frame(5000, -5000), area))).toEqual(frame(1020, 0));
+    });
+
+    it('keeps its relative place on another screen, also a small one', () => {
+        const small = { x: 0, y: 0, width: 1000, height: 500 };
+        expect(placeOverlay(small, size, 'custom', { x: 1, y: 0.5 })).toEqual({ x: 100, y: 50, ...size });
+        expect(spotOf({ x: 0, y: 0, width: 1000, height: 500 }, small)).toEqual({ x: 0.5, y: 0.5 });
+    });
+
+    it('is on the screen that has most of it', () => {
+        const left = { connector: 'DP-1', area: { x: 0, y: 32, width: 1920, height: 1048 } };
+        const right = { connector: 'DP-2', area };
+        expect(screenUnder({ x: 1400, y: 100, ...size }, [left, right])).toBe(left);
+        expect(screenUnder({ x: 1600, y: 100, ...size }, [left, right])).toBe(right);
+        expect(screenUnder({ x: 9000, y: 100, ...size }, [left, right])).toBe(null);
+        expect(screenUnder({ x: 0, y: 0, ...size }, [])).toBe(null);
     });
 });

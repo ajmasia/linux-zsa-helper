@@ -4,7 +4,7 @@ import type { OverlayMessage } from '../core/overlay/scene.js';
 import type { OverlayStatus } from '../core/status.js';
 import { errorMessage } from '../lib/errors.js';
 import Gio from '../lib/gio.js';
-import { NO_DISPLAY_EXIT, READY_LINE } from '../overlay/protocol.js';
+import { NO_DISPLAY_EXIT, READY_LINE, type Drop } from '../overlay/protocol.js';
 
 const SCRIPT = GLib.build_filenamev([GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]), '..', 'overlay', 'main.js']);
 
@@ -20,7 +20,7 @@ export interface OverlayTimings {
 const DEFAULT_TIMINGS: OverlayTimings = { restartDelayMs: 1000, healthyMs: 60_000 };
 
 /** Runs the process that draws the overlay, and tells it what to show. */
-export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
+export class OverlayProcess extends Emitter<{ status: OverlayStatus; drop: Drop }> {
     private current: OverlayStatus = 'starting';
     private process: Gio.Subprocess | null = null;
     private state: OverlayMessage | null = null;
@@ -84,6 +84,7 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
             this.setStatus('ready');
             this.pending = this.state !== null;
             void this.write();
+            await this.followDrops(process, output);
         }
 
         await process.wait_async(null);
@@ -106,6 +107,16 @@ export class OverlayProcess extends Emitter<{ status: OverlayStatus }> {
             });
         } else {
             this.setStatus('failed');
+        }
+    }
+
+    private async followDrops(process: Gio.Subprocess, output: Gio.DataInputStream): Promise<void> {
+        for (;;) {
+            const [line] = await output.read_line_async(GLib.PRIORITY_DEFAULT, null);
+            if (!line || process !== this.process) {
+                return;
+            }
+            this.emit('drop', JSON.parse(new TextDecoder().decode(line)) as Drop);
         }
     }
 

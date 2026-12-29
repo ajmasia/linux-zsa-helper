@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, NO_LOCKS, type OverlayMessage } from '../src/core/overlay
 import { findCookie } from '../src/overlay/x11.js';
 import { describe, expect, it, sleep, waitFor } from './harness.js';
 
-const state = (visible: boolean): OverlayMessage => ({ visible, atOnce: false, scene: null, pressed: [], locks: NO_LOCKS, look: DEFAULT_LOOK, place: DEFAULT_PLACE });
+const state = (visible: boolean): OverlayMessage => ({ visible, atOnce: false, scene: null, pressed: [], locks: NO_LOCKS, look: DEFAULT_LOOK, place: DEFAULT_PLACE, draggable: false });
 
 /** A process that writes down what it is told, after running `before`. */
 function fake(before = '') {
@@ -89,5 +89,16 @@ describe('findCookie', () => {
     it('takes one for any display, and stands a cut file', () => {
         expect(text(findCookie(new Uint8Array(entry('', 'MIT-MAGIC-COOKIE-1', 'any')), '7'))).toBe('any');
         expect(findCookie(new Uint8Array(entry('0', 'MIT-MAGIC-COOKIE-1', 'cut').slice(0, 12)), '0')).toBe(null);
+    });
+
+    it('tells where the overlay was dropped, each time', async () => {
+        const drops: unknown[] = [];
+        const overlay = new OverlayProcess(['sh', '-c', `echo ready; echo '{"spot":{"x":0.5,"y":0},"connector":null}'; echo '{"spot":{"x":0,"y":1},"connector":"DP-1"}'; cat`]);
+        overlay.on('drop', drop => drops.push(drop));
+        overlay.start();
+        await waitFor(() => drops.length === 2, 'the drops');
+        expect(drops).toEqual([{ spot: { x: 0.5, y: 0 }, connector: null }, { spot: { x: 0, y: 1 }, connector: 'DP-1' }]);
+        expect(overlay.status).toBe('ready');
+        overlay.stop();
     });
 });
