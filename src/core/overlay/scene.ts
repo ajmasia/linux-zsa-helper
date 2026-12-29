@@ -37,6 +37,8 @@ export type OverlayMessage = OverlayState & { look: Look; place: Place };
 /** What the overlay process is told. The scene stays while it hides, so it fades out as it was. */
 export interface OverlayState {
     visible: boolean;
+    /** Hidden with no fading, to be out of a screenshot. */
+    atOnce: boolean;
     scene: Scene | null;
     /** The keys to light up, as places in `labels`. */
     pressed: number[];

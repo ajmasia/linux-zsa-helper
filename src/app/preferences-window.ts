@@ -150,6 +150,8 @@ export class PreferencesWindow {
             this.settings.bind('show-on-hold', row, 'sensitive', Gio.SettingsBindFlags.GET);
             group.add(row);
         }
+        group.add(this.switchRow('hide-for-screenshots', 'Hide when taking a screenshot', 
+            'With a key of the Voyager that presses a shortcut of GNOME for it. If the overlay is still there, give that key something to do when held in Oryx: GNOME then takes it later'));
         return group;
     }
 

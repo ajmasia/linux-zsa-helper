@@ -123,6 +123,37 @@ async function checkWindow() {
     app.force_exit();
 }
 
+/**
+ * Takes a screenshot with the tool of GNOME, by its key, `lead` milliseconds after the keyboard tells the app
+ * about it. Answers whether the overlay is in it.
+ */
+async function overlayInScreenshot(typist, lead) {
+    const ui = Main.screenshotUI;
+    const before = overlay().get_frame_rect();
+    const at = GLib.get_monotonic_time() + 60000;
+    GLib.file_set_contents(`${KEYBOARD}-shot`, `${at}`);
+    await wait(40);
+    while (GLib.get_monotonic_time() < at);
+    if (lead) {
+        await wait(lead);
+    }
+    typist.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Print, Clutter.KeyState.PRESSED);
+    await wait(30);
+    typist.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Print, Clutter.KeyState.RELEASED);
+    await until(() => ui.visible && ui._stageScreenshot.get_content());
+    await wait(300);
+    const pixels = await new Promise(resolve =>
+        Shell.Screenshot.composite_to_stream(ui._stageScreenshot.get_content().get_texture(), 0, 0, -1, -1, 1, null, 0, 0, 1,
+            Gio.MemoryOutputStream.new_resizable(), (_source, result) => resolve(Shell.Screenshot.composite_to_stream_finish(result))));
+    ui.close(true);
+    await wait(300);
+    // The dark panel, between its edge and the first keys, over the background of the test.
+    const [x, y] = [before.x + before.width / 2, before.y + before.height / 2];
+    const place = y * pixels.get_rowstride() + x * pixels.get_n_channels();
+    const colour = Array.from(pixels.get_pixels().slice(place, place + 3));
+    return colour.every(value => value < 60);
+}
+
 const OVERLAY_SIZE = { width: 926, height: 376 };
 const overlay = () => global.get_window_actors().map(actor => actor.meta_window).find(w => w.title === 'ZSA Helper overlay');
 const near = (a, b) => Math.abs(a - b) <= 2;
@@ -1152,6 +1183,42 @@ async function checkBaseLayer() {
     app.force_exit();
 }
 
+async function checkScreenshots() {
+    const typist = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const app = launch('--background');
+    await wait(3000);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await until(overlay);
+    await wait(400);
+    set('hide-for-screenshots', 'false');
+    await wait(400);
+    check('control: switched off, it is in the screenshot', await overlayInScreenshot(typist, 20));
+    check('and it stays', overlay());
+    set('hide-for-screenshots', 'true');
+    await wait(400);
+    // GNOME takes it at once: with less than 2 ms the overlay is still there.
+    check('it is not in the screenshot when the keyboard tells the key before', !(await overlayInScreenshot(typist, 20)));
+    await wait(3500);
+    check('the layer does not show again until it changes', !overlay());
+    GLib.file_set_contents(KEYBOARD, 'release');
+    await wait(400);
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    check('and then it does', await until(overlay));
+    await wait(400);
+    // The user may have other keys for it.
+    const keys = new Gio.Settings({ schemaId: 'org.gnome.shell.keybindings' });
+    keys.set_strv('show-screenshot-ui', ['<Super>F12']);
+    await wait(400);
+    GLib.file_set_contents(`${KEYBOARD}-shot`, '1');
+    await wait(400);
+    check('a key that takes no screenshot does not hide it', overlay());
+    keys.reset('show-screenshot-ui');
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -1170,7 +1237,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, screenshots: checkScreenshots, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

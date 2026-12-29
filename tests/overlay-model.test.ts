@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Key, Layout, Navigator } from '../src/core/layout/model.js';
-import { DEFAULT_RULES, OverlayModel } from '../src/core/overlay/model.js';
+import { shortcutSet } from '../src/core/layout/screenshot-keys.js';
+import { SCREENSHOT_MS } from '../src/core/overlay/visibility.js';
+import { DEFAULT_RULES, HELD_MS, OverlayModel } from '../src/core/overlay/model.js';
 import type { OverlayState } from '../src/core/overlay/scene.js';
 import type { Scheduler } from '../src/core/scheduler.js';
 import { INITIAL_STATUS, type KeyboardStatus, type LayoutStatus } from '../src/core/status.js';
@@ -651,6 +653,217 @@ describe('OverlayModel', () => {
             model.setRules(DEFAULT_RULES);
             vi.advanceTimersByTime(1000);
             expect(seen()).toEqual(['Symbols']);
+        });
+    });
+
+    describe('for a screenshot', () => {
+        const PRINT = shortcutSet(['Print', '<Shift>Print']);
+        const layout = makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_PSCR' } } } });
+        const take = ({ press, release }: ReturnType<typeof setup>) => {
+            press();
+            release();
+        };
+
+        it('hides a pinned overlay at once, and brings it back later', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            app.press();
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true, pressed: [] });
+            app.release();
+            vi.advanceTimersByTime(SCREENSHOT_MS - 1);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            vi.advanceTimersByTime(1);
+            expect(app.states.at(-1)).toMatchObject({ visible: true, atOnce: false });
+        });
+
+        it('counts from the last one', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            take(app);
+            vi.advanceTimersByTime(SCREENSHOT_MS - 100);
+            take(app);
+            vi.advanceTimersByTime(SCREENSHOT_MS - 100);
+            expect(app.states.at(-1)!.visible).toBe(false);
+        });
+
+        it('does not show the layer again until it changes', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.hold(3);
+            vi.advanceTimersByTime(200);
+            take(app);
+            expect(app.seen()).toEqual(['Symbols', null]);
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            app.press();
+            app.release();
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            expect(app.seen()).toEqual([]);
+            app.letGo(0);
+            vi.advanceTimersByTime(1000);
+            app.hold(3);
+            vi.advanceTimersByTime(200);
+            expect(app.seen()).toEqual(['Symbols']);
+        });
+
+        it('does not show a layer that was about to, but does show another one soon after', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.hold(3);
+            vi.advanceTimersByTime(100);
+            take(app);
+            vi.advanceTimersByTime(500);
+            app.letGo(0);
+            vi.advanceTimersByTime(100);
+            expect(app.seen()).toEqual([null]);
+            app.hold(3);
+            vi.advanceTimersByTime(150);
+            expect(app.seen()).toEqual(['Symbols']);
+            vi.advanceTimersByTime(SCREENSHOT_MS);
+            expect(app.seen()).toEqual([]);
+        });
+
+        it('hides at once an overlay that was fading out', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.hold(3);
+            vi.advanceTimersByTime(200);
+            app.letGo(0);
+            vi.advanceTimersByTime(300);
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: false });
+            app.press();
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true });
+        });
+
+        it('waits for a key that only takes it when held', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_A' }, hold: { code: 'KC_PSCR' } } } }));
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            app.press();
+            vi.advanceTimersByTime(HELD_MS - 1);
+            app.release();
+            vi.advanceTimersByTime(1000);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.press();
+            vi.advanceTimersByTime(HELD_MS);
+            expect(app.states.at(-1)).toMatchObject({ visible: false, atOnce: true });
+        });
+
+        describe('with several keys', () => {
+            const PLACES = { shift: { row: 1, col: 2 }, homeRow: { row: 1, col: 3 }, layer: { row: 1, col: 4 } };
+            const setUp = (shortcut: string) => {
+                const app = setup(makeLayout({
+                    0: {
+                        [LETTER_INDEX]: { tap: { code: 'KC_C' } },
+                        7: { tap: { code: 'OSM', modifier: 'MOD_LSFT' } },
+                        8: { tap: { code: 'KC_A' }, hold: { code: 'KC_LSFT' } },
+                        9: { hold: { code: 'MO', layer: 3 } },
+                    },
+                }));
+                app.model.setScreenshotShortcuts(shortcutSet([shortcut]));
+                app.rest(0);
+                app.model.togglePin();
+                const tap = (place = LETTER) => {
+                    app.press(place);
+                    app.release(place);
+                };
+                return { ...app, tap, hidden: () => !app.states.at(-1)!.visible };
+            };
+
+            it('counts a letter that is a modifier only once it is held', () => {
+                const quick = setUp('<Shift>c');
+                quick.press(PLACES.homeRow);
+                vi.advanceTimersByTime(60);
+                quick.tap();
+                expect(quick.hidden()).toBe(false);
+                const both = setUp('<Shift>c');
+                both.press(PLACES.homeRow);
+                vi.advanceTimersByTime(60);
+                both.press();
+                expect(both.hidden()).toBe(false);
+                vi.advanceTimersByTime(HELD_MS);
+                expect(both.hidden()).toBe(true);
+                const held = setUp('<Shift>c');
+                held.press(PLACES.homeRow);
+                vi.advanceTimersByTime(HELD_MS);
+                held.tap();
+                expect(held.hidden()).toBe(true);
+                const after = setUp('c');
+                after.press(PLACES.homeRow);
+                after.tap();
+                expect(after.hidden()).toBe(true);
+            });
+
+            it('does not leave for the next key a one-shot modifier that was held for another', () => {
+                const { press, release, tap, hidden } = setUp('<Shift>c');
+                press(PLACES.shift);
+                tap(PLACES.homeRow);
+                release(PLACES.shift);
+                tap();
+                expect(hidden()).toBe(false);
+                // Alone, as for a click of the mouse.
+                press(PLACES.shift);
+                vi.advanceTimersByTime(HELD_MS);
+                release(PLACES.shift);
+                tap();
+                expect(hidden()).toBe(false);
+            });
+
+            it('keeps a one-shot modifier after a layer key, and not after a letter', () => {
+                const layer = setUp('<Shift>c');
+                layer.tap(PLACES.shift);
+                layer.tap(PLACES.layer);
+                layer.tap();
+                expect(layer.hidden()).toBe(true);
+                const letter = setUp('<Shift>c');
+                letter.tap(PLACES.shift);
+                letter.tap(PLACES.homeRow);
+                letter.tap();
+                expect(letter.hidden()).toBe(false);
+            });
+        });
+
+        it('counts a one-shot modifier for the next key only', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_C' } }, 7: { tap: { code: 'OSM', modifier: 'MOD_LSFT' } } } }));
+            const SHIFT = { row: 1, col: 2 };
+            app.model.setScreenshotShortcuts(shortcutSet(['<Shift>c']));
+            app.rest(0);
+            app.model.togglePin();
+            app.press(SHIFT);
+            app.release(SHIFT);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            vi.advanceTimersByTime(SCREENSHOT_MS);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
+        });
+
+        it('also with the modifiers of other keys, and with nothing when it is switched off', () => {
+            const app = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_PSCR' } }, 7: { tap: { code: 'KC_LSFT' } } } }));
+            const SHIFT = { row: 1, col: 2 };
+            app.model.setScreenshotShortcuts(shortcutSet(['<Shift>Print']));
+            app.rest(0);
+            app.model.togglePin();
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.press(SHIFT);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            app.release(SHIFT);
+            vi.advanceTimersByTime(SCREENSHOT_MS);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.model.setScreenshotShortcuts(new Set());
+            app.press(SHIFT);
+            take(app);
+            expect(app.states.at(-1)!.visible).toBe(true);
         });
     });
 });

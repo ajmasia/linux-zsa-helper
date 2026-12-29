@@ -1,12 +1,16 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
-import { waitsForNextKey } from '../labels/resolve.js';
+import { isLayerKey, waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
-import type { Scheduler } from '../scheduler.js';
+import { modifiersOf, shortcutUse, type HeldModifiers, type Modifier } from '../layout/screenshot-keys.js';
+import { Timer, type Scheduler } from '../scheduler.js';
 import type { KeyboardStatus, LayoutStatus } from '../status.js';
 import { BaseLayerTracker } from './base-layer.js';
 import { NO_LOCKS, sceneFor, type LockState, type OverlayState, type Scene } from './scene.js';
 import { isQuiet, type QuietLayers } from './quiet-layers.js';
 import { DEFAULT_DELAYS, LayerVisibility, type Delays } from './visibility.js';
+
+/** The keyboard does what a key has for being held after 200 ms, unless Oryx says otherwise. A tap is mostly over by now. */
+export const HELD_MS = 150;
 
 /** A key of the keyboard going down or up, by its place in the matrix. */
 export interface KeyEvent {
@@ -53,6 +57,18 @@ export class OverlayModel {
     private locks = NO_LOCKS;
     /** The lights told last, to tell only what changes. */
     private lights = '';
+    private screenshots: ReadonlySet<string> = new Set();
+    /** What each key held right now does as a modifier, on the layer where it was pressed. */
+    private readonly modifiers = new Map<string, HeldModifiers & { since: number }>();
+    /** The last key that went down. */
+    private lastKey = '';
+    /** Tapped, they go with the next key. */
+    private oneShotModifiers: readonly Modifier[] = [];
+    /** The key that takes a screenshot if it is held a bit more. */
+    private undecidedKey: string | null = null;
+    private readonly undecidedTimer: Timer;
+    /** The next state is for a screenshot, also when the overlay was already fading out. */
+    private atOnce = false;
 
     constructor(
         scheduler: Scheduler,
@@ -65,6 +81,7 @@ export class OverlayModel {
             onBase();
         });
         this.visibility = new LayerVisibility(scheduler, () => this.refresh());
+        this.undecidedTimer = new Timer(scheduler);
     }
 
     get pinned(): boolean {
@@ -93,11 +110,16 @@ export class OverlayModel {
             this.layout = current;
             this.baseLayer.setTemporaryLayers(autoMouseLayers(current), oneShotLayers(current));
         }
-        this.layer = connected ? keyboard.layer : null;
+        const layer = connected ? keyboard.layer : null;
+        if (layer !== this.layer) {
+            this.layer = layer;
+            this.visibility.layerChanged();
+        }
         if (connected) {
             this.baseLayer.setLayer(this.layer);
         } else {
             this.baseLayer.reset();
+            this.forgetModifiers();
         }
         this.update();
     }
@@ -136,13 +158,23 @@ export class OverlayModel {
         this.refresh();
     }
 
+    /** The shortcuts that hide the overlay when the keyboard presses them, as `shortcutSet()` gives them. */
+    setScreenshotShortcuts(shortcuts: ReadonlySet<string>): void {
+        this.screenshots = shortcuts;
+    }
+
     /** Only the keys held right now are known: they tell when the keyboard rests, and light up. */
     handleKey({ row, col, down }: KeyEvent): void {
         const id = `${row},${col}`;
         if (down) {
+            this.lookForScreenshot(id, row, col);
             this.baseLayer.keyDown(id, this.endsOneShot(row, col));
         } else {
             this.baseLayer.keyUp(id);
+            this.letGoModifiers(id);
+            if (id === this.undecidedKey) {
+                this.undecidedTimer.cancel();
+            }
         }
         this.update();
     }
@@ -150,12 +182,66 @@ export class OverlayModel {
     /** After suspending, as the keys let go meanwhile would stay lit. */
     forgetKeys(): void {
         this.baseLayer.forgetKeys();
+        this.forgetModifiers();
         this.update();
     }
 
     stop(): void {
         this.baseLayer.reset();
         this.visibility.stop();
+        this.undecidedTimer.cancel();
+    }
+
+    /** Before anything else: the desktop may be about to take it. */
+    private lookForScreenshot(id: string, row: number, col: number): void {
+        const index = matrixToOryxIndex(row, col);
+        const active = this.activeLayer();
+        if (!active || index === undefined) {
+            return;
+        }
+        const { layout, layer, resting } = active;
+        const useWith = (modifiers: readonly Modifier[]) => shortcutUse(layout, layer, index, resting, modifiers, this.screenshots);
+        // A letter pressed just before may still end up as a modifier, if it stays down.
+        const use = useWith(this.heldModifiers(HELD_MS)) ?? (useWith(this.heldModifiers(0)) && 'hold');
+        if (use === 'press') {
+            this.hideForScreenshot();
+        } else if (use === 'hold') {
+            this.undecidedKey = id;
+            this.undecidedTimer.start(() => this.hideForScreenshot(), HELD_MS);
+        }
+        this.modifiers.set(id, { ...modifiersOf(layout, layer, index, resting), since: Date.now() });
+        this.lastKey = id;
+        if (this.endsOneShot(row, col) && !isLayerKey(layout, layer, index, resting)) {
+            this.oneShotModifiers = [];
+        }
+    }
+
+    /** `heldMs`: how long a key that does something else when tapped has to be down. */
+    private heldModifiers(heldMs: number): Modifier[] {
+        const now = Date.now();
+        const held = [...this.modifiers.values()].filter(({ whenHeld, since }) => !whenHeld || now - since >= heldMs);
+        return [...held.flatMap(modifiers => modifiers.held), ...this.oneShotModifiers];
+    }
+
+    /** One-shot modifiers stay for the next key when they are tapped. */
+    private letGoModifiers(id: string): void {
+        const modifiers = this.modifiers.get(id);
+        this.modifiers.delete(id);
+        if (modifiers?.oneShot && id === this.lastKey && Date.now() - modifiers.since < HELD_MS) {
+            this.oneShotModifiers = [...this.oneShotModifiers, ...modifiers.held];
+        }
+    }
+
+    private hideForScreenshot(): void {
+        this.visibility.hideForScreenshot();
+        this.atOnce = true;
+        this.refresh();
+    }
+
+    private forgetModifiers(): void {
+        this.modifiers.clear();
+        this.oneShotModifiers = [];
+        this.undecidedTimer.cancel();
     }
 
     private endsOneShot(row: number, col: number): boolean {
@@ -211,8 +297,10 @@ export class OverlayModel {
 
     private refresh(): void {
         const active = this.activeLayer();
-        const pinned = (this.pinnedByUser || this.previewed) && active !== null;
+        const pinned = (this.pinnedByUser || this.previewed) && active !== null && !this.visibility.takingScreenshot;
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
+        const atOnce = this.atOnce && !visible;
+        this.atOnce = false;
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
         const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.resting !== shown.resting);
@@ -225,12 +313,12 @@ export class OverlayModel {
         // While hidden there is nothing to light up, and nothing to tell.
         const pressed = visible && this.lightKeys ? this.pressedKeys() : [];
         const lights = visible ? JSON.stringify([pressed, this.locks]) : '';
-        if (!redraw && visible === this.visible && lights === this.lights) {
+        if (!redraw && !atOnce && visible === this.visible && lights === this.lights) {
             return;
         }
         this.visible = visible;
         this.lights = lights;
-        this.onChange({ visible, scene: this.scene, pressed, locks: this.locks });
+        this.onChange({ visible, atOnce, scene: this.scene, pressed, locks: this.locks });
     }
 }
 

@@ -47,6 +47,7 @@ an app, not a GNOME Shell extension.
   up while its layer is on.
 - **Caps Lock and Num Lock.** Their keys show a green light while they are on.
 - **Where you want it.** Six positions, on the screen in use or always on the same one.
+- **Out of your screenshots.** It hides when a key of the keyboard takes one.
 - **Panel or just the keys.** *Show keys only* hides the panel behind the keys.
 - **In the top bar.** An icon, the name of the active layer, or both, with a menu.
 
@@ -192,6 +193,7 @@ rm -r ~/.local/share/zsa-helper
 | Pin the overlay | `Super + Alt + K` |
 | Show while a layer is held | On |
 | Delay to show / to hide | 150 ms / 300 ms |
+| Hide when taking a screenshot | On, for keys that press, tapped or held, a shortcut of GNOME for it, or one of yours whose command has *screenshot* |
 | Bring back the base layer | On |
 | **Layers** | |
 | Base layer | Automatic: the one the keyboard rests on |
@@ -223,6 +225,8 @@ the details of the keyboard and its layout.
 - **There is no icon in the top bar:** GNOME only shows it with the AppIndicator extension. See the [requirements](#requirements).
 - **The shortcut does nothing after changing its keys in the settings of GNOME:** log out and in again, or change them from the
   preferences of the app.
+- **The overlay is still in a screenshot:** GNOME takes it as soon as the key is typed. Give that key something to do when held in Oryx: the
+  keyboard then types it when you let go, and the overlay is already gone.
 - **Logs:** `journalctl --user -b | grep zsa-helper`. They have neither key presses nor layers.
 
 **Known limitations:**

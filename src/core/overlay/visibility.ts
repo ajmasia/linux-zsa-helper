@@ -9,6 +9,9 @@ export interface Delays {
 
 export const DEFAULT_DELAYS: Delays = { showMs: 150, hideMs: 300 };
 
+/** The desktop does not tell when a screenshot is over. Time for a tool that has to start first, and to choose the area. */
+export const SCREENSHOT_MS = 3000;
+
 /** Shows the overlay while a layer other than the base one is active. */
 export class LayerVisibility {
     visible = false;
@@ -16,6 +19,9 @@ export class LayerVisibility {
     delays = DEFAULT_DELAYS;
     private readonly showTimer: Timer;
     private readonly hideTimer: Timer;
+    private readonly screenshotTimer: Timer;
+    /** Hidden for a screenshot: the active layer does not show again until it changes. */
+    private dismissed = false;
 
     constructor(
         scheduler: Scheduler,
@@ -23,11 +29,30 @@ export class LayerVisibility {
     ) {
         this.showTimer = new Timer(scheduler);
         this.hideTimer = new Timer(scheduler);
+        this.screenshotTimer = new Timer(scheduler);
     }
 
     /** Back on the base layer and about to hide: the overlay keeps what it shows until then. */
     get leaving(): boolean {
         return this.hideTimer.running;
+    }
+
+    /** A pinned overlay does not show meanwhile. */
+    get takingScreenshot(): boolean {
+        return this.screenshotTimer.running;
+    }
+
+    /** Counted again from now if there was another. It calls `onChange` when it is over, not now. */
+    hideForScreenshot(): void {
+        this.showTimer.cancel();
+        this.hideTimer.cancel();
+        this.visible = false;
+        this.dismissed = true;
+        this.screenshotTimer.start(this.onChange, SCREENSHOT_MS);
+    }
+
+    layerChanged(): void {
+        this.dismissed = false;
     }
 
     /** The active layer may be about to become the base one: too soon to show it. */
@@ -39,7 +64,7 @@ export class LayerVisibility {
     setLayerActive(active: boolean): void {
         const [stop, start] = active ? [this.hideTimer, this.showTimer] : [this.showTimer, this.hideTimer];
         stop.cancel();
-        if (this.visible !== active && !start.running) {
+        if (this.visible !== active && !start.running && !(active && this.dismissed)) {
             start.start(
                 () => {
                     this.visible = active;
@@ -53,5 +78,6 @@ export class LayerVisibility {
     stop(): void {
         this.showTimer.cancel();
         this.hideTimer.cancel();
+        this.screenshotTimer.cancel();
     }
 }

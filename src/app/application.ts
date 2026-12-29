@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
+import { shortcutSet } from '../core/layout/screenshot-keys.js';
 import { BaseLayerMemory } from '../core/overlay/base-layer-memory.js';
 import { OverlayModel } from '../core/overlay/model.js';
 import type { OverlayState } from '../core/overlay/scene.js';
@@ -19,6 +20,7 @@ import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
 import { acceleratorLabel, PreferencesWindow } from './preferences-window.js';
 import { Screens } from './screens.js';
+import { ScreenshotShortcuts } from './screenshot-shortcuts.js';
 import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, setRestingLayers, topBarOf } from './settings.js';
 import { TrayIcon } from './tray-icon.js';
 
@@ -44,6 +46,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
     const settings = openSettings();
     const autostart = new Autostart(APP_ID);
     const screens = new Screens();
+    let accelerators: string[] = [];
+    const screenshots = () => model.setScreenshotShortcuts(shortcutSet(settings.get_boolean('hide-for-screenshots') ? accelerators : []));
+    const screenshotShortcuts = new ScreenshotShortcuts(found => {
+        accelerators = found;
+        screenshots();
+    });
     let last: OverlayState | null = null;
     const draw = () => last && overlay.show({ ...last, look: lookOf(settings), place: placeOf(settings, screens.connected) });
     const locks = new LockLights(state => model.setLocks(state), lightsDir);
@@ -202,6 +210,8 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const lightKeys = () => model.setLightKeys(settings.get_boolean('light-pressed-keys'));
         settings.connect('changed::light-pressed-keys', lightKeys);
         lightKeys();
+        settings.connect('changed::hide-for-screenshots', screenshots);
+        screenshotShortcuts.start();
         shortcut.on('number', number => settings.set_int('shortcut-number', number));
         shortcut.on('activated', togglePin);
         shortcut.on('status', ({ state }) => {
