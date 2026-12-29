@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import { baseLayersOf, chooseBaseLayer, chooseScreen, chosenScreen, lookOf, openSettings, placeOf, restingLayersOf, rulesOf, setQuietLayers, setRestingLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
+import { baseLayersOf, chooseBaseLayer, choosePeekKey, chooseScreen, chosenScreen, lookOf, openSettings, peekKeysOf, placeOf, restingLayersOf, rulesOf, setQuietLayers, setRestingLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
 import { DEFAULT_RULES } from '../src/core/overlay/model.js';
 import { DEFAULT_PLACE, POSITIONS } from '../src/core/overlay/placement.js';
 import { DEFAULT_LOOK } from '../src/core/overlay/scene.js';
@@ -28,6 +28,15 @@ describe('openSettings', () => {
         expect(rulesOf(settings).baseLayers).toEqual({ aOa9o: 0, other: 3 });
         chooseBaseLayer(settings, 'other', null);
         expect(baseLayersOf(settings)).toEqual({ aOa9o: 0 });
+    });
+
+    it('keeps a key for each layout to see a hidden layer', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        choosePeekKey(settings, 'aOa9o', 0);
+        choosePeekKey(settings, 'other', 51);
+        expect(rulesOf(settings).peekKeys).toEqual({ aOa9o: 0, other: 51 });
+        choosePeekKey(settings, 'other', null);
+        expect(peekKeysOf(settings)).toEqual({ aOa9o: 0 });
     });
 
     it('brings back the base layer unless told otherwise, and remembers it', () => {

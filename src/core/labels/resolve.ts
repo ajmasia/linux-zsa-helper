@@ -142,6 +142,11 @@ export function isLayerKey(layout: Layout, layer: number, keyIndex: number, base
     return code !== undefined && Object.hasOwn(LAYER_ACTION_PREFIX, code);
 }
 
+/** Whether a key is a button of the mouse. */
+export function isMouseButton(layout: Layout, layer: number, keyIndex: number, base: number): boolean {
+    return /^(KC_|MS_|KC_MS_)BTN\d$/.test(effectiveKey(layout, layer, keyIndex, base)?.action.tap?.code ?? '');
+}
+
 /** The first of the layers below where the key does something of its own. */
 export function effectiveKey(layout: Layout, layer: number, keyIndex: number, base: number): { action: Key; layer: number } | null {
     for (const candidate of [layer, base, layout.layers[0]?.index ?? BASE_LAYER]) {

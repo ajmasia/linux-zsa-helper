@@ -23,20 +23,24 @@ let state = '';
 let answered = 0;
 let obeyed = 0;
 
-/** Presses the key for screenshots at the very time in the file, in microseconds, to compare it with what the desktop does then. */
-const shotFile = `${file}-shot`;
+/** Presses a key: the file has the time to do it at, in microseconds, to compare it with what the desktop does then, its column and its row. */
+const keyFile = `${file}-key`;
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5, () => {
-    const at = Number(take(shotFile) ?? 0);
-    if (at) {
-        while (GLib.get_monotonic_time() < at);
-        environment.last.push(report(0x06, 6, 11, 0xfe));
-        environment.last.push(report(0x07, 6, 11, 0xfe));
+    const [at, col, row] = (take(keyFile) ?? '').split(' ').map(Number);
+    if (col !== undefined && row !== undefined) {
+        while (GLib.get_monotonic_time() < at!);
+        environment.last.push(report(0x06, col, row, 0xfe));
+        environment.last.push(report(0x07, col, row, 0xfe));
     }
     return GLib.SOURCE_CONTINUE;
 });
 
 function follow(): boolean {
     const wanted = new TextDecoder().decode(GLib.file_get_contents(file)[1]).trim();
+    if (state === '' && ['hold', 'release'].includes(wanted)) {
+        // One more start of the same app, which ends by itself.
+        return GLib.SOURCE_CONTINUE;
+    }
     if (wanted === 'hold' || wanted === 'release') {
         if (wanted !== state) {
             state = wanted;
@@ -132,6 +136,9 @@ function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Gtk.Button && widget.label === 'Quit') {
         return [`Quit: ${widget.visible ? 'shown' : 'not shown'}`];
     }
+    if (widget instanceof Gtk.Button && widget.tooltipText === 'Remove the key') {
+        return [`Remove: ${widget.visible ? 'shown' : 'not shown'}`];
+    }
     if (widget instanceof Gtk.Button && widget.label === 'Reset') {
         return [`Reset: ${widget.sensitive ? 'on' : 'off'}`];
     }
@@ -172,7 +179,7 @@ function turnSwitch(widget: Gtk.Widget, title: string): void {
 /** Presses the button whose label is in the file, if it can be pressed. */
 const pressFile = `${file}-press`;
 function press(widget: Gtk.Widget, label: string): void {
-    if (widget instanceof Gtk.Button && widget.label === label && widget.sensitive) {
+    if (widget instanceof Gtk.Button && (widget.label ?? widget.tooltipText) === label && widget.sensitive) {
         widget.emit('clicked');
     }
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {

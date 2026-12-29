@@ -131,7 +131,7 @@ async function overlayInScreenshot(typist, lead) {
     const ui = Main.screenshotUI;
     const before = overlay().get_frame_rect();
     const at = GLib.get_monotonic_time() + 60000;
-    GLib.file_set_contents(`${KEYBOARD}-shot`, `${at}`);
+    GLib.file_set_contents(`${KEYBOARD}-key`, `${at} 6 11`);
     await wait(40);
     while (GLib.get_monotonic_time() < at);
     if (lead) {
@@ -1210,10 +1210,64 @@ async function checkScreenshots() {
     const keys = new Gio.Settings({ schemaId: 'org.gnome.shell.keybindings' });
     keys.set_strv('show-screenshot-ui', ['<Super>F12']);
     await wait(400);
-    GLib.file_set_contents(`${KEYBOARD}-shot`, '1');
+    GLib.file_set_contents(`${KEYBOARD}-key`, '0 6 11');
     await wait(400);
     check('a key that takes no screenshot does not hide it', overlay());
     keys.reset('show-screenshot-ui');
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    app.force_exit();
+}
+
+async function checkPeek() {
+    const typist = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    const LETTER = '0 1 1';
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    const app = launch();
+    await until(() => windows().length === 1, 10000);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'layers');
+    check('there is no key at first', await until(() => written('app', 'Key: None') > 0));
+    set('quiet-layers', "{'aOa9o': [uint32 1]}");
+    GLib.file_set_contents(`${KEYBOARD}-press`, 'Choose…');
+    check('it asks for a key', await until(() => written('app', 'Key: Press a key on the Voyager') === 1));
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'general');
+    await wait(400);
+    GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
+    await wait(400);
+    check('it stops asking in another tab', written('app', 'Key: None') > 1 && written('app', 'Key: Left half, row 2, column 1') === 0);
+    GLib.file_set_contents(`${KEYBOARD}-page`, 'layers');
+    await wait(300);
+    GLib.file_set_contents(`${KEYBOARD}-press`, 'Choose…');
+    await until(() => written('app', 'Key: Press a key on the Voyager') === 2);
+    // What the key types must not press the button again, nor another one.
+    GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
+    typist.notify_keyval(now(), Clutter.KEY_space, Clutter.KeyState.PRESSED);
+    await wait(40);
+    typist.notify_keyval(now(), Clutter.KEY_space, Clutter.KeyState.RELEASED);
+    check('the key pressed is the chosen one', await until(() => written('app', 'Key: Left half, row 2, column 1') === 1));
+    await wait(500);
+    await screenshot('chosen');
+    check('what it types does not press a button', written('app', 'Key: Press a key on the Voyager') === 2);
+    const main = windows()[0];
+    main.delete(global.get_current_time());
+    await until(() => windows().length === 0);
+
+    GLib.file_set_contents(KEYBOARD, 'hold');
+    await wait(600);
+    check('the layer does not show on its own', !overlay());
+    GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
+    check('it shows with the key', await until(overlay));
+    await wait(2000);
+    check('it stays a moment', overlay());
+    check('and hides', await until(() => !overlay(), 2000));
+    GLib.file_set_contents(`${KEYBOARD}-key`, LETTER);
+    await until(overlay);
+    GLib.file_set_contents(KEYBOARD, 'release');
+    check('it hides when the layer is let go', await until(() => !overlay(), 1000));
+    launch();
+    await until(() => windows().length === 1);
+    GLib.file_set_contents(`${KEYBOARD}-press`, 'Remove the key');
+    check('the key can be removed', await until(() => written('app', 'Key: None') > 2));
     quit();
     check('quitting ends the app, and well', await until(app.endedWell));
     app.force_exit();
@@ -1237,7 +1291,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, screenshots: checkScreenshots, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, screenshots: checkScreenshots, peek: checkPeek, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

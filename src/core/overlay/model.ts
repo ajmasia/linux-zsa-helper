@@ -1,5 +1,5 @@
 import { matrixToOryxIndex } from '../geometry/voyager.js';
-import { isLayerKey, waitsForNextKey } from '../labels/resolve.js';
+import { isLayerKey, isMouseButton, waitsForNextKey } from '../labels/resolve.js';
 import type { Layout } from '../layout/model.js';
 import { modifiersOf, shortcutUse, type HeldModifiers, type Modifier } from '../layout/screenshot-keys.js';
 import { Timer, type Scheduler } from '../scheduler.js';
@@ -35,9 +35,12 @@ export interface Rules {
     quietLayers: QuietLayers;
     /** The layers chosen as the base ones, by the id of their Oryx layout. Without one, it is where the keyboard rests. */
     baseLayers: Readonly<Record<string, number>>;
+    /** The keys that show for a moment a layer that does not on its own, by the id of their Oryx layout, as places in `VOYAGER_KEYS`. */
+    peekKeys: Readonly<Record<string, number>>;
+    peekMs: number;
 }
 
-export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {}, baseLayers: {} };
+export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {}, baseLayers: {}, peekKeys: {}, peekMs: 3000 };
 
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
@@ -57,6 +60,8 @@ export class OverlayModel {
     private locks = NO_LOCKS;
     /** The lights told last, to tell only what changes. */
     private lights = '';
+    /** The layer shown for a moment, until it changes. */
+    private peeked: number | null = null;
     private screenshots: ReadonlySet<string> = new Set();
     /** What each key held right now does as a modifier, on the layer where it was pressed. */
     private readonly modifiers = new Map<string, HeldModifiers & { since: number }>();
@@ -132,6 +137,8 @@ export class OverlayModel {
 
     togglePin(): void {
         this.pinnedByUser = !this.pinnedByUser;
+        // Otherwise unpinning would not hide it.
+        this.visibility.stopPeeking();
         this.refresh();
     }
 
@@ -167,7 +174,9 @@ export class OverlayModel {
     handleKey({ row, col, down }: KeyEvent): void {
         const id = `${row},${col}`;
         if (down) {
-            this.lookForScreenshot(id, row, col);
+            if (!this.lookForScreenshot(id, row, col)) {
+                this.peek(row, col);
+            }
             this.baseLayer.keyDown(id, this.endsOneShot(row, col));
         } else {
             this.baseLayer.keyUp(id);
@@ -192,12 +201,37 @@ export class OverlayModel {
         this.undecidedTimer.cancel();
     }
 
-    /** Before anything else: the desktop may be about to take it. */
-    private lookForScreenshot(id: string, row: number, col: number): void {
+    /** Whether a key clicks, on the active layer. */
+    clicks({ row, col }: KeyEvent): boolean {
+        const index = matrixToOryxIndex(row, col);
+        const active = this.activeLayer();
+        return active !== null && index !== undefined && isMouseButton(active.layout, active.layer, index, active.resting);
+    }
+
+    private peek(row: number, col: number): void {
+        const active = this.activeLayer();
+        if (!active || this.layer === null) {
+            return;
+        }
+        const { peekKeys, peekMs, quietLayers, showOnHold } = this.rules;
+        const { layoutId } = active.layout;
+        // One that is turned on to stay becomes the base one.
+        if (!isQuiet(quietLayers, layoutId, active.layer) && (showOnHold || active.layer === active.base)) {
+            return;
+        }
+        const index = matrixToOryxIndex(row, col);
+        if (index !== undefined && Object.hasOwn(peekKeys, layoutId) && peekKeys[layoutId] === index) {
+            this.peeked = active.layer;
+            this.visibility.peek(peekMs);
+        }
+    }
+
+    /** Before anything else: the desktop may be about to take it. Whether the key is one for it as soon as it goes down. */
+    private lookForScreenshot(id: string, row: number, col: number): boolean {
         const index = matrixToOryxIndex(row, col);
         const active = this.activeLayer();
         if (!active || index === undefined) {
-            return;
+            return false;
         }
         const { layout, layer, resting } = active;
         const useWith = (modifiers: readonly Modifier[]) => shortcutUse(layout, layer, index, resting, modifiers, this.screenshots);
@@ -214,6 +248,7 @@ export class OverlayModel {
         if (this.endsOneShot(row, col) && !isLayerKey(layout, layer, index, resting)) {
             this.oneShotModifiers = [];
         }
+        return use === 'press';
     }
 
     /** `heldMs`: how long a key that does something else when tapped has to be down. */
@@ -280,6 +315,9 @@ export class OverlayModel {
 
     private update(): void {
         const active = this.activeLayer();
+        if (this.visibility.peeking && (this.layer === null || active?.layer !== this.peeked)) {
+            this.visibility.stopPeeking();
+        }
         // Without a layer told, the one it rests on is a guess.
         if (!active || this.layer === null || active.layer === active.base || !this.showsOnHold(active)) {
             this.visibility.setLayerActive(false);
@@ -297,7 +335,8 @@ export class OverlayModel {
 
     private refresh(): void {
         const active = this.activeLayer();
-        const pinned = (this.pinnedByUser || this.previewed) && active !== null && !this.visibility.takingScreenshot;
+        const asked = (this.pinnedByUser || this.previewed) && !this.visibility.takingScreenshot;
+        const pinned = active !== null && (asked || this.visibility.peeking);
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const atOnce = this.atOnce && !visible;
         this.atOnce = false;

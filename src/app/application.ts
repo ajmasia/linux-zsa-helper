@@ -171,7 +171,10 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             layouts.follow(status);
             update();
         });
-        keyboard.on('press', event => model.handleKey(event));
+        keyboard.on('press', event => {
+            window?.handleKey(event, model.clicks(event));
+            model.handleKey(event);
+        });
         keyboard.on('resume', () => {
             memory.resumed();
             model.forgetKeys();
@@ -185,7 +188,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             }
         });
         const rules = () => model.setRules(rulesOf(settings));
-        for (const key of ['show-on-hold', 'show-delay', 'hide-delay', 'quiet-layers', 'base-layers']) {
+        for (const key of ['show-on-hold', 'show-delay', 'hide-delay', 'quiet-layers', 'base-layers', 'peek-keys', 'peek-time']) {
             settings.connect(`changed::${key}`, rules);
         }
         rules();

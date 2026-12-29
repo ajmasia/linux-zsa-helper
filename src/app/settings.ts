@@ -31,6 +31,8 @@ export function rulesOf(settings: Gio.Settings): Rules {
         delays: { showMs: settings.get_int('show-delay'), hideMs: settings.get_int('hide-delay') },
         quietLayers: quietLayersOf(settings),
         baseLayers: baseLayersOf(settings),
+        peekKeys: peekKeysOf(settings),
+        peekMs: settings.get_int('peek-time') * 1000,
     };
 }
 
@@ -92,8 +94,22 @@ export function baseLayersOf(settings: Gio.Settings): Rules['baseLayers'] {
 
 /** `null` for the one the keyboard rests on. */
 export function chooseBaseLayer(settings: Gio.Settings, layoutId: string, layer: number | null): void {
-    const others = Object.entries(baseLayersOf(settings)).filter(([id]) => id !== layoutId);
-    settings.set_value('base-layers', new GLib.Variant('a{su}', Object.fromEntries(layer === null ? others : [...others, [layoutId, layer]])));
+    setForLayout(settings, 'base-layers', baseLayersOf(settings), layoutId, layer);
+}
+
+/** The keys that show for a moment a layer that does not on its own. */
+export function peekKeysOf(settings: Gio.Settings): Rules['peekKeys'] {
+    return settings.get_value('peek-keys').deepUnpack() as Rules['peekKeys'];
+}
+
+/** `null` for none. */
+export function choosePeekKey(settings: Gio.Settings, layoutId: string, index: number | null): void {
+    setForLayout(settings, 'peek-keys', peekKeysOf(settings), layoutId, index);
+}
+
+function setForLayout(settings: Gio.Settings, name: string, current: Readonly<Record<string, number>>, layoutId: string, value: number | null): void {
+    const others = Object.entries(current).filter(([id]) => id !== layoutId);
+    settings.set_value(name, new GLib.Variant('a{su}', Object.fromEntries(value === null ? others : [...others, [layoutId, value]])));
 }
 
 export function restingLayersOf(settings: Gio.Settings): RememberedLayers {
