@@ -31,6 +31,7 @@ build() { quiet runuser -u tester -- env HOME=/home/tester makepkg; }
 check 'makepkg builds it' build
 package="$(echo ./*.pkg.tar.*)"
 namcap PKGBUILD "$package"
+check 'the repository is as it was' test -z "$(runuser -u tester -- git status --porcelain)"
 check 'it installs' quiet pacman -U --noconfirm "$package"
 desktop=/usr/share/applications/dev.ajmasia.ZsaHelper.desktop
 version="$(cat /usr/share/zsa-helper/version)"

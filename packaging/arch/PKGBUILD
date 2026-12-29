@@ -2,7 +2,9 @@
 # Builds the last commit of the repository that it is in: clone it and run `makepkg -si` here.
 
 pkgname=zsa-helper
-pkgver=0.1.0
+# Not in `pkgver()`, as makepkg would write it in this file, and the next `git pull` could fail.
+# `0.1.0~dev12` is `0.1.0dev12` here: Arch does not take the first one, and puts the other before 0.1.0 too.
+pkgver="$("${startdir:-.}/../version.sh" | tr -d '~')"
 pkgrel=1
 pkgdesc='Overlay with the active layer of a ZSA Voyager keyboard'
 arch=('any')
@@ -14,11 +16,6 @@ optdepends=('xorg-xwayland: show the overlay on Wayland'
             'xdg-desktop-portal-gnome: pin the overlay with a global shortcut'
             'gnome-shell-extension-appindicator: icon in the top bar of GNOME'
             'sqlite: use the layouts saved by Keymapp')
-
-pkgver() {
-  # `0.1.0~dev12` is `0.1.0dev12` here: Arch does not take the first one, and puts the other before 0.1.0 too.
-  "$pkgname/packaging/version.sh" | tr -d '~'
-}
 
 prepare() {
   rm -rf "$pkgname"

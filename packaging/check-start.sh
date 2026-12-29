@@ -5,6 +5,8 @@
 # Usage: packaging/check-start.sh <user that starts it>
 set -euo pipefail
 
+[[ $(id -u) == 0 && -e /.dockerenv ]] || { echo 'Only in a container, as root' >&2; exit 1; }
+
 cat >/tmp/start.sh <<'START'
 zsa-helper >/tmp/app.log 2>&1 &
 app=$!

@@ -16,6 +16,8 @@ cd linux-zsa-helper/packaging/arch
 makepkg -si
 ```
 
+To update it, run `git pull` and `makepkg -si` again in that folder.
+
 On Wayland, which is the usual in GNOME, the overlay needs `xorg-xwayland`. These are optional:
 
 - `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut.
