@@ -124,7 +124,7 @@ export function modifiersOf(layout: Layout, layer: number, keyIndex: number, res
     const tapped = modifiersIn(found?.tap);
     return tapped.length > 0
         ? { held: tapped, whenHeld: false, oneShot: found?.tap?.code === 'OSM' }
-        : { held: modifiersIn(found?.hold), whenHeld: true, oneShot: false };
+        : { held: modifiersIn(found?.hold), whenHeld: found?.tap !== undefined, oneShot: false };
 }
 
 /**
@@ -147,7 +147,10 @@ export function shortcutUse(
     if (presses(found?.tap)) {
         return 'press';
     }
-    return presses(found?.hold) ? 'hold' : null;
+    if (!presses(found?.hold)) {
+        return null;
+    }
+    return found?.tap ? 'hold' : 'press';
 }
 
 function around({ modifiers }: Action): Modifier[] {

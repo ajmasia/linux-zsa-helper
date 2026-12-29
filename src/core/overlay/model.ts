@@ -200,7 +200,9 @@ export class OverlayModel {
             return;
         }
         const { layout, layer, resting } = active;
-        const use = shortcutUse(layout, layer, index, resting, this.heldModifiers(), this.screenshots);
+        const useWith = (modifiers: readonly Modifier[]) => shortcutUse(layout, layer, index, resting, modifiers, this.screenshots);
+        // A letter pressed just before may still end up as a modifier, if it stays down.
+        const use = useWith(this.heldModifiers(HELD_MS)) ?? (useWith(this.heldModifiers(0)) && 'hold');
         if (use === 'press') {
             this.hideForScreenshot();
         } else if (use === 'hold') {
@@ -214,17 +216,18 @@ export class OverlayModel {
         }
     }
 
-    private heldModifiers(): Modifier[] {
+    /** `heldMs`: how long a key that does something else when tapped has to be down. */
+    private heldModifiers(heldMs: number): Modifier[] {
         const now = Date.now();
-        const held = [...this.modifiers.values()].filter(({ whenHeld, since }) => !whenHeld || now - since >= HELD_MS);
+        const held = [...this.modifiers.values()].filter(({ whenHeld, since }) => !whenHeld || now - since >= heldMs);
         return [...held.flatMap(modifiers => modifiers.held), ...this.oneShotModifiers];
     }
 
-    /** One-shot modifiers stay for the next key, unless they were held for another one. */
+    /** One-shot modifiers stay for the next key when they are tapped. */
     private letGoModifiers(id: string): void {
         const modifiers = this.modifiers.get(id);
         this.modifiers.delete(id);
-        if (modifiers?.oneShot && id === this.lastKey) {
+        if (modifiers?.oneShot && id === this.lastKey && Date.now() - modifiers.since < HELD_MS) {
             this.oneShotModifiers = [...this.oneShotModifiers, ...modifiers.held];
         }
     }

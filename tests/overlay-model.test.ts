@@ -783,6 +783,13 @@ describe('OverlayModel', () => {
                 vi.advanceTimersByTime(60);
                 quick.tap();
                 expect(quick.hidden()).toBe(false);
+                const both = setUp('<Shift>c');
+                both.press(PLACES.homeRow);
+                vi.advanceTimersByTime(60);
+                both.press();
+                expect(both.hidden()).toBe(false);
+                vi.advanceTimersByTime(HELD_MS);
+                expect(both.hidden()).toBe(true);
                 const held = setUp('<Shift>c');
                 held.press(PLACES.homeRow);
                 vi.advanceTimersByTime(HELD_MS);
@@ -798,6 +805,12 @@ describe('OverlayModel', () => {
                 const { press, release, tap, hidden } = setUp('<Shift>c');
                 press(PLACES.shift);
                 tap(PLACES.homeRow);
+                release(PLACES.shift);
+                tap();
+                expect(hidden()).toBe(false);
+                // Alone, as for a click of the mouse.
+                press(PLACES.shift);
+                vi.advanceTimersByTime(HELD_MS);
                 release(PLACES.shift);
                 tap();
                 expect(hidden()).toBe(false);

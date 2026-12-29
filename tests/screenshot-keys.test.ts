@@ -31,6 +31,7 @@ describe('shortcutUse', () => {
         expect(presses({ tap: print })).toBe('press');
         expect(presses({ tap: { code: 'KC_A' }, hold: print })).toBe('hold');
         expect(presses({ tap: print, hold: { code: 'MO', layer: 3 } })).toBe('press');
+        expect(presses({ hold: print })).toBe('press');
         expect(presses({ tap: { ...print, modifiers: { ...OFF, shift: true } } })).toBe('press');
         expect(presses({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true, gui: true } } })).toBe('press');
         expect(presses({ tap: { ...print, modifiers: { ...OFF, altGr: true } } })).toBe('press');
@@ -79,6 +80,13 @@ describe('modifiersOf', () => {
     it('tells none for the rest', () => {
         expect(held({ tap: { code: 'KC_C', modifiers: { ...OFF, shift: true } } })).toEqual([]);
         expect(held({})).toEqual([]);
+    });
+
+    it('tells when they need the key to be held', () => {
+        const whenHeld = (key: Key) => modifiersOf(layoutWith(key), 0, 0, 0).whenHeld;
+        expect(whenHeld({ tap: { code: 'KC_A' }, hold: { code: 'KC_LSFT' } })).toBe(true);
+        expect(whenHeld({ hold: { code: 'KC_LSFT' } })).toBe(false);
+        expect(whenHeld({ tap: { code: 'KC_LSFT' } })).toBe(false);
     });
 
     it('tells the one-shot ones, which are also for the next key', () => {

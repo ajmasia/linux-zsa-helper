@@ -9,10 +9,10 @@ const installed = (id: string) => Gio.SettingsSchemaSource.get_default()?.lookup
 describe('ScreenshotShortcuts', () => {
     // A computer without GNOME, as the one that runs the tests of the repository, has none.
     if (!installed('org.gnome.shell.keybindings') || !installed(`${MEDIA}.custom-keybinding`)) {
-        it('has nothing to tell without GNOME', () => {
+        it('tells the ones that GNOME starts with when it cannot read them', () => {
             let told: string[] = [];
             new ScreenshotShortcuts(found => (told = found), Gio.memory_settings_backend_new()).start();
-            expect(told.length).toBe(0);
+            expect([...told].sort()).toEqual(['<Alt>Print', '<Shift>Print', 'Print']);
         });
         return;
     }

@@ -2,6 +2,8 @@ import Gio from 'gi://Gio';
 
 const SHELL_SCHEMA = 'org.gnome.shell.keybindings';
 const SHELL_NAMES = ['show-screenshot-ui', 'screenshot', 'screenshot-window'];
+/** Its own ones, for when they cannot be read, as on NixOS, where an app may not find the schemas of the others. */
+const SHELL_DEFAULTS = ['Print', '<Shift>Print', '<Alt>Print'];
 const MEDIA_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys';
 const CUSTOM_LIST = 'custom-keybindings';
 /** The commands of other tools for it, such as `gnome-screenshot` or `gradia --screenshot`. */
@@ -49,7 +51,7 @@ export class ScreenshotShortcuts {
 
     private tell(): void {
         const { shell } = this;
-        const own = shell ? SHELL_NAMES.filter(name => shell.settingsSchema.has_key(name)).flatMap(name => shell.get_strv(name)) : [];
+        const own = shell ? SHELL_NAMES.filter(name => shell.settingsSchema.has_key(name)).flatMap(name => shell.get_strv(name)) : SHELL_DEFAULTS;
         const added = this.custom
             .filter(({ settings }) => TAKES_SCREENSHOT.test(settings.get_string('command')))
             .map(({ settings }) => settings.get_string('binding'));
