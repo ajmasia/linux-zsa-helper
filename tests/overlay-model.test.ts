@@ -866,4 +866,100 @@ describe('OverlayModel', () => {
             expect(app.states.at(-1)!.visible).toBe(true);
         });
     });
+
+    describe('with a key to see a hidden layer', () => {
+        const rules = { ...DEFAULT_RULES, quietLayers: { test1: [2] }, peekKeys: { test1: LETTER_INDEX }, peekMs: 3000 };
+        const onLayer = (layer: number, extra: Partial<typeof rules> = {}) => {
+            const app = setup();
+            app.model.setRules({ ...rules, ...extra });
+            app.rest(0);
+            app.hold(layer);
+            vi.advanceTimersByTime(1000);
+            return app;
+        };
+
+        it('shows it for a while, counted from the last press', () => {
+            const { press, release, seen } = onLayer(2);
+            expect(seen()).toEqual([]);
+            press();
+            release();
+            expect(seen()).toEqual(['Practice']);
+            vi.advanceTimersByTime(2900);
+            press();
+            release();
+            vi.advanceTimersByTime(2999);
+            expect(seen()).toEqual([]);
+            vi.advanceTimersByTime(1);
+            expect(seen()).toEqual([null]);
+        });
+
+        it('hides when the layer changes, and does not come back with it', () => {
+            const { press, letGo, hold, seen } = onLayer(2);
+            press();
+            letGo(0);
+            expect(seen()).toEqual(['Practice', null]);
+            hold(2);
+            vi.advanceTimersByTime(1000);
+            expect(seen()).toEqual([]);
+        });
+
+        it('does nothing on the base layer, nor on the ones that show on their own', () => {
+            const app = onLayer(0);
+            app.press();
+            expect(app.seen()).toEqual([]);
+            const other = onLayer(3);
+            expect(other.seen()).toEqual(['Symbols']);
+            other.press();
+            other.letGo(0);
+            vi.advanceTimersByTime(300);
+            expect(other.seen()).toEqual([null]);
+        });
+
+        it('works for every layer when none shows on its own', () => {
+            const { press, seen } = onLayer(3, { showOnHold: false } as Partial<typeof rules>);
+            press();
+            expect(seen()).toEqual(['Symbols']);
+        });
+
+        it('leaves other keys, and other layouts, alone', () => {
+            const { press, seen } = onLayer(2);
+            press({ row: 1, col: 2 });
+            expect(seen()).toEqual([]);
+            const other = onLayer(2, { peekKeys: { other: LETTER_INDEX } } as unknown as Partial<typeof rules>);
+            other.press();
+            expect(other.seen()).toEqual([]);
+        });
+
+        it('ends when the overlay is unpinned, and for a screenshot', () => {
+            const { model, press, release, seen } = onLayer(2);
+            model.togglePin();
+            press();
+            release();
+            model.togglePin();
+            expect(seen()).toEqual(['Practice', null]);
+            const app = setup(makeLayout({ 0: { 7: { tap: { code: 'KC_PSCR' } } } }));
+            app.model.setRules(rules);
+            app.model.setScreenshotShortcuts(shortcutSet(['Print']));
+            app.rest(0);
+            app.hold(2);
+            app.press();
+            app.press({ row: 1, col: 2 });
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            expect(app.seen()).toEqual(['Practice', null]);
+        });
+
+        it('keeps the keyboard unplugged from showing it', () => {
+            const { model, press, seen } = onLayer(2);
+            press();
+            model.setStatus(INITIAL_STATUS, { state: 'none' } as LayoutStatus);
+            expect(seen()).toEqual(['Practice', null]);
+        });
+    });
+
+    it('tells which keys click', () => {
+        const { model, rest } = setup(makeLayout({ 0: { [LETTER_INDEX]: { tap: { code: 'KC_MS_BTN1' } } } }));
+        rest(0);
+        expect(model.clicks({ ...LETTER, down: true })).toBe(true);
+        expect(model.clicks({ row: 1, col: 2, down: true })).toBe(false);
+    });
 });

@@ -61,6 +61,7 @@ checks=(
     "base-layer base-layer 1,1"
     "screens screens 1,1"
     "screenshots screenshots 1,1"
+    "peek peek 1,1"
     "first-start first-start 1,1"
     "in-use-1 screen-in-use 1,1"
     "in-use-mixed screen-in-use 1.75,1"

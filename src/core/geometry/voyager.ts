@@ -42,6 +42,17 @@ export const VOYAGER_KEYS: readonly KeyPosition[] = [
 export const VOYAGER_WIDTH = Math.max(...VOYAGER_KEYS.map(k => k.x)) + 1;
 export const VOYAGER_HEIGHT = Math.max(...VOYAGER_KEYS.map(k => k.y)) + 1;
 
+/** Where a key is, for the user to find it; null when there is none with that index. */
+export function keyPlaceName(index: number): string | null {
+    if (!VOYAGER_KEYS[index]) {
+        return null;
+    }
+    const half = VOYAGER_KEYS.length / 2;
+    const side = index < half ? 'Left' : 'Right';
+    const position = index % half;
+    return position < 24 ? `${side} half, row ${Math.floor(position / 6) + 1}, column ${(position % 6) + 1}` : `${side} thumb, key ${position - 23}`;
+}
+
 const INDEX_BY_MATRIX = new Map(VOYAGER_KEYS.map((key, index) => [`${key.row},${key.col}`, index]));
 
 /** Maps a matrix position from a `keydown`/`keyup` event to the Oryx key index. */

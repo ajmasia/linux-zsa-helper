@@ -12,6 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Screenshots without the overlay.** It hides at once, also when it is pinned, when a key of the Voyager presses a shortcut of GNOME for a
   screenshot, or one of yours that runs a tool for it. A pinned overlay comes back after 3 seconds, and a layer when it changes. *Hide when
   taking a screenshot* switches it off.
+- **A key to see a hidden layer.** A key of your choice shows for a moment a layer that never does on its own, such as the one of the
+  Navigator. Choose it in *Layers* by pressing it on the Voyager. Each layout has its own.
 
 ## [0.1.0] - 2026-12-29
 

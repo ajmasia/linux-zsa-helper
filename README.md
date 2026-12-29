@@ -37,7 +37,7 @@ an app, not a GNOME Shell extension.
 - **Knows your base layer.** It is the one the keyboard rests on, so a layout can have one for each
   system. When the keyboard loses power, the app turns that layer on again.
 - **Quiet layers.** Choose which layers show the overlay on their own, for example to keep the
-  Navigator's layer from popping it up.
+  Navigator's layer from popping it up. A key of your choice shows them for a moment.
 - **Your real layout.** The keyboard reports which Oryx layout and revision it runs. The app
   downloads that revision from Oryx and saves it, and follows along after flashing a new one.
 - **Readable keys.** Hold actions appear under the tap action. Keys that fall through to the base
@@ -198,6 +198,7 @@ rm -r ~/.local/share/zsa-helper
 | **Layers** | |
 | Base layer | Automatic: the one the keyboard rests on |
 | Show these layers | All |
+| Show a hidden layer for a moment | No key, 3 s |
 | **Appearance** | |
 | Opacity / size | 92 % / 100 % |
 | Show keys only | Off |

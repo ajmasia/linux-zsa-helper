@@ -83,6 +83,17 @@
       <summary>Hide when taking a screenshot</summary>
       <description>Hide the overlay when a key of the keyboard presses a shortcut of the desktop that takes a screenshot.</description>
     </key>
+    <key name="peek-keys" type="a{su}">
+      <default>{}</default>
+      <summary>Keys that show a hidden layer</summary>
+      <description>For the id of each Oryx layout, the place of the key that shows for a moment the active layer, when it is one that never shows the overlay on its own.</description>
+    </key>
+    <key name="peek-time" type="i">
+      <range min="1" max="10"/>
+      <default>3</default>
+      <summary>Time that a hidden layer shows</summary>
+      <description>Seconds that the overlay stays after pressing the key that shows a hidden layer.</description>
+    </key>
     <key name="top-bar" type="s">
       <choices>
         <choice value="icon"/>

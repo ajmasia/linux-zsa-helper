@@ -22,6 +22,7 @@ export class LayerVisibility {
     private readonly screenshotTimer: Timer;
     /** Hidden for a screenshot: the active layer does not show again until it changes. */
     private dismissed = false;
+    private readonly peekTimer: Timer;
 
     constructor(
         scheduler: Scheduler,
@@ -30,6 +31,7 @@ export class LayerVisibility {
         this.showTimer = new Timer(scheduler);
         this.hideTimer = new Timer(scheduler);
         this.screenshotTimer = new Timer(scheduler);
+        this.peekTimer = new Timer(scheduler);
     }
 
     /** Back on the base layer and about to hide: the overlay keeps what it shows until then. */
@@ -42,10 +44,25 @@ export class LayerVisibility {
         return this.screenshotTimer.running;
     }
 
+    /** Shown for a moment, whatever the active layer is. */
+    get peeking(): boolean {
+        return this.peekTimer.running;
+    }
+
+    /** Counted again from now if it was already. It calls `onChange` when it is over, not now. */
+    peek(durationMs: number): void {
+        this.peekTimer.start(this.onChange, durationMs);
+    }
+
+    stopPeeking(): void {
+        this.peekTimer.cancel();
+    }
+
     /** Counted again from now if there was another. It calls `onChange` when it is over, not now. */
     hideForScreenshot(): void {
         this.showTimer.cancel();
         this.hideTimer.cancel();
+        this.peekTimer.cancel();
         this.visible = false;
         this.dismissed = true;
         this.screenshotTimer.start(this.onChange, SCREENSHOT_MS);
@@ -79,5 +96,6 @@ export class LayerVisibility {
         this.showTimer.cancel();
         this.hideTimer.cancel();
         this.screenshotTimer.cancel();
+        this.peekTimer.cancel();
     }
 }

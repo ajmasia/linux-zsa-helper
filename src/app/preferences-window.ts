@@ -13,6 +13,7 @@ import {
     type StatusRow,
     type TrayStatus,
 } from '../core/status.js';
+import type { KeyEvent } from '../core/overlay/model.js';
 import { POSITIONS, type Position } from '../core/overlay/placement.js';
 import { screenChoices, type ScreenChoice } from '../core/overlay/screens.js';
 import { errorMessage } from '../lib/errors.js';
@@ -20,6 +21,7 @@ import type { Autostart } from './autostart.js';
 import { BaseLayerGroup } from './base-layer-group.js';
 import { ChoiceRow } from './choice-row.js';
 import { LayersGroup } from './layers-group.js';
+import { PeekGroup } from './peek-group.js';
 import { percentRow } from './percent-row.js';
 import type { Screens } from './screens.js';
 import { chooseScreen, chosenScreen, hasDefaultPlace, resetPlace, TOP_BAR_STYLES, topBarOf, type TopBarStyle } from './settings.js';
@@ -71,6 +73,7 @@ export class PreferencesWindow {
     private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
     private readonly baseLayer: BaseLayerGroup;
     private readonly layers: LayersGroup;
+    private readonly peek: PeekGroup;
     private readonly stack = new Adw.ViewStack();
     private readonly quit = new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' });
     private readonly login = new Adw.SwitchRow({ title: 'Open at login' });
@@ -96,6 +99,7 @@ export class PreferencesWindow {
         this.shortcut.add_suffix(this.shortcutButton);
         this.baseLayer = new BaseLayerGroup(settings);
         this.layers = new LayersGroup(settings);
+        this.peek = new PeekGroup(settings);
 
         const { stack } = this;
         const add = (name: string, title: string, iconName: string, groups: Adw.PreferencesGroup[]) => {
@@ -105,7 +109,7 @@ export class PreferencesWindow {
         };
         // The tabs, and what is in them, in the order of the macOS app.
         add('general', 'General', 'preferences-system-symbolic', [this.loginGroup(), this.overlayGroup(), this.keyboardGroup()]);
-        add('layers', 'Layers', 'view-dual-symbolic', [this.baseLayer.group, this.layers.group]);
+        add('layers', 'Layers', 'view-dual-symbolic', [this.baseLayer.group, this.layers.group, this.peek.group]);
         add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.lookGroup(), this.placeGroup(), this.topBarGroup()]);
         add('status', 'Status', 'dialog-information-symbolic', [this.group]);
 
@@ -122,6 +126,7 @@ export class PreferencesWindow {
             defaultHeight: 680,
             hideOnClose: true,
         });
+        this.peek.follow(this.window);
         // Not only on the screen: a minimized window counts as visible, and what is typed in other apps would light up.
         const tell = () => onAppearance(this.window.visible && this.window.isActive && stack.visibleChildName === 'appearance');
         this.window.connect('notify::visible', tell);
@@ -269,6 +274,7 @@ export class PreferencesWindow {
         const current = layout.state === 'loaded' || layout.state === 'loading' ? layout.layout : null;
         this.baseLayer.show(current);
         this.layers.show(current);
+        this.peek.show(keyboard.device === 'connected' ? current : null);
 
         const rows = [...describeStatus(keyboard, layout, base), describeOverlay(overlay), this.version];
         while (this.rows.length > rows.length) {
@@ -290,6 +296,11 @@ export class PreferencesWindow {
             image.tooltipText = name;
             image.cssClasses = [style];
         });
+    }
+
+    /** Only used while the user chooses a key. `clicks`: it is a button of the mouse. */
+    handleKey(event: KeyEvent, clicks: boolean): void {
+        this.peek.handleKey(event, clicks);
     }
 
     /** From the top bar, which does not give the focus to a window that is open behind others: only to a new one. */
