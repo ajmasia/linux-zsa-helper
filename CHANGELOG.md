@@ -7,11 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
 
 - **Screenshots without the overlay.** It hides at once, also when it is pinned, when a key of the Voyager presses a shortcut of GNOME for a
-  screenshot, or one of yours that runs a tool for it. A pinned overlay comes back after 3 seconds, and a layer when it changes. *Hide when
-  taking a screenshot* switches it off.
+  screenshot, or one of yours that runs a tool for it. A pinned overlay comes back after 3 seconds, and a layer when it changes. If it
+  is still there, give that key something to do when held in Oryx. *Hide when taking a screenshot* switches it off.
 - **A key to see a hidden layer.** A key of your choice shows for a moment a layer that never does on its own, such as the one of the
   Navigator. Choose it in *Layers* by pressing it on the Voyager. Each layout has its own.
 - **Dragging the overlay.** With *Move by dragging*, in *Appearance*, it goes anywhere, also to another screen, and its place is remembered. The
@@ -48,5 +50,6 @@ The first version.
 - **Packages** for Debian 13 and later and for Arch, and a flake with a module for NixOS. They give access to the Voyager without more steps than
   plugging it in again.
 
-[Unreleased]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ajmasia/linux-zsa-helper/releases/tag/v0.1.0
