@@ -12,7 +12,7 @@
     "start": "pnpm build && gjs -m dist/main.js",
     "deb": "packaging/debian/build.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.gjs-tests.json --noEmit",
-    "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell",
+    "lint": "oxlint --deny-warnings src tests tests-gjs tests-shell scripts",
     "test": "vitest run && pnpm test:gjs",
     "build:tests": "tsc -p tsconfig.gjs-tests.json && pnpm data dist-tests/src",
     "test:gjs": "pnpm build:tests && bash tests-gjs/run.sh",
