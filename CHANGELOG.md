@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The overlay was still in the screenshots** taken with a plain key, as GNOME freezes the screen as soon as it is pressed. *Open the
+  screenshot tool from here*, in *General*, makes its shortcut go through the app, which hides the overlay first. It works with any
+  keyboard, and changes nothing on the Voyager. It is off by default, as it changes that shortcut in the settings of GNOME while the
+  app is open.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

@@ -59,13 +59,21 @@ export class LayerVisibility {
     }
 
     /** Counted again from now if there was another. It calls `onChange` when it is over, not now. */
-    hideForScreenshot(): void {
+    hideForScreenshot(durationMs = SCREENSHOT_MS): void {
         this.showTimer.cancel();
         this.hideTimer.cancel();
         this.peekTimer.cancel();
         this.visible = false;
         this.dismissed = true;
-        this.screenshotTimer.start(this.onChange, SCREENSHOT_MS);
+        this.screenshotTimer.start(this.onChange, durationMs);
+    }
+
+    /** The screenshot is over before its time. */
+    endScreenshot(): void {
+        if (this.screenshotTimer.running) {
+            this.screenshotTimer.cancel();
+            this.onChange();
+        }
     }
 
     layerChanged(): void {

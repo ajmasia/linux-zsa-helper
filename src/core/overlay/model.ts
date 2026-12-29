@@ -267,10 +267,15 @@ export class OverlayModel {
         }
     }
 
-    private hideForScreenshot(): void {
-        this.visibility.hideForScreenshot();
+    /** `durationMs`: how long a pinned overlay stays hidden, if `endScreenshot()` does not come before. */
+    hideForScreenshot(durationMs?: number): void {
+        this.visibility.hideForScreenshot(durationMs);
         this.atOnce = true;
         this.refresh();
+    }
+
+    endScreenshot(): void {
+        this.visibility.endScreenshot();
     }
 
     private forgetModifiers(): void {

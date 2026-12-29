@@ -94,6 +94,16 @@
       <summary>Hide when taking a screenshot</summary>
       <description>Hide the overlay when a key of the keyboard presses a shortcut of the desktop that takes a screenshot.</description>
     </key>
+    <key name="open-screenshot-tool" type="b">
+      <default>false</default>
+      <summary>Open the screenshot tool of GNOME</summary>
+      <description>Take the shortcut of GNOME for its screenshot tool while the app is open, to open it once the overlay is hidden.</description>
+    </key>
+    <key name="taken-shortcut" type="s">
+      <default>''</default>
+      <summary>The shortcut taken from GNOME</summary>
+      <description>The shortcut of the screenshot tool that has to go back to GNOME. Empty while GNOME has it.</description>
+    </key>
     <key name="peek-keys" type="a{su}">
       <default>{}</default>
       <summary>Keys that show a hidden layer</summary>
