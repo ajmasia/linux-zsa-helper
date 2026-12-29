@@ -18,6 +18,9 @@ export class FakeConnection implements HidConnection {
     closed = false;
     /** Makes writing fail, like a USB bus that is not back yet. */
     failWrites = false;
+    /** A report was written before the one before was: the stream of a real keyboard refuses it. */
+    overlapped = false;
+    private writing = false;
     private queue: Uint8Array[] = [];
     private pending: { resolve: (data: Uint8Array) => void; reject: (e: unknown) => void } | null = null;
 
@@ -56,6 +59,10 @@ export class FakeConnection implements HidConnection {
         if (this.failWrites) {
             throw new Error('Broken pipe');
         }
+        this.overlapped ||= this.writing;
+        this.writing = true;
+        await new Promise(resolve => setTimeout(resolve, 1));
+        this.writing = false;
         this.written.push(data);
         return data.length;
     }

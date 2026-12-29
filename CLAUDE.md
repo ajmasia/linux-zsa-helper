@@ -48,8 +48,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
   check `tray`. Keep the items of the menu fixed and hide them: the extension adds new ones late, once it is open.
 - Layouts come from the public API of Oryx, without an account, and are saved in
   `~/.local/share/zsa-helper/layouts`. Tests never use the network.
-- Only read-only commands and pairing are sent to the keyboard. Never change its layers, lights or
-  settings.
+- Only read-only commands, pairing and turning on the base layer again when the keyboard returns are sent to it. The keyboard
+  does not save that layer, and the user can switch it off. Never change its lights or settings.
 
 ## License
 

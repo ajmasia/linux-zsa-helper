@@ -4,7 +4,7 @@ import { INITIAL_STATUS, isVoyager, type KeyboardStatus } from '../core/status.j
 import { VoyagerDevice, type DeviceState, type VoyagerDeviceOptions } from './voyager-device.js';
 
 /** Follows the keyboard and keeps its status up to date, for the window to show. */
-export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent; resume: null }> {
+export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: KeyEvent; resume: null; 'layer-told': null }> {
     private readonly device: VoyagerDevice;
     private current = INITIAL_STATUS;
 
@@ -14,7 +14,10 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: Ke
         this.device.on('state', state => this.onState(state));
         this.device.on('protocol', protocol => this.update({ protocol }));
         this.device.on('firmware', ({ raw, layoutId }) => this.update({ firmware: raw, oryxFirmware: layoutId !== null }));
-        this.device.on('layer', layer => this.update({ layer }));
+        this.device.on('layer', layer => {
+            this.emit('layer-told', null);
+            this.update({ layer });
+        });
         this.device.on('keydown', place => this.onPress({ ...place, down: true }));
         this.device.on('keyup', place => this.onPress({ ...place, down: false }));
         this.device.on('resume', () => this.emit('resume', null));
@@ -34,6 +37,10 @@ export class KeyboardMonitor extends Emitter<{ status: KeyboardStatus; press: Ke
 
     stop(): void {
         this.device.stop();
+    }
+
+    moveToLayer(layer: number): void {
+        this.device.moveToLayer(layer);
     }
 
     private onPress(event: KeyEvent): void {

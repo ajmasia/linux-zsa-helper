@@ -7,6 +7,7 @@ import {
     CMD_GET_FW_VERSION,
     CMD_GET_PROTOCOL_VERSION,
     CMD_PAIRING_INIT,
+    moveToLayer,
     SUPPORTED_PROTOCOL_VERSIONS,
 } from '../core/oryx/commands.js';
 import { isVoyager } from '../core/status.js';
@@ -59,7 +60,7 @@ export interface VoyagerDeviceOptions {
  * Connection to a ZSA keyboard over the Oryx raw HID protocol. It finds the device, pairs with
  * it, reports layer and key events, and reconnects after unplugging, reflashing or suspending.
  *
- * Only read-only commands and pairing are ever sent. Keymapp can stay open at the same time:
+ * Only read-only commands, pairing and turning on a layer are ever sent. Keymapp can stay open at the same time:
  * hidraw delivers every report to every reader.
  */
 export class VoyagerDevice extends Emitter<DeviceEvents> {
@@ -72,6 +73,8 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
     private retryTimer = 0;
     private retryAttempt = 0;
     private connecting = false;
+    /** The reports go one at a time: the stream refuses a second one meanwhile. */
+    private sending: Promise<unknown> = Promise.resolve();
 
     constructor(options: VoyagerDeviceOptions = {}) {
         super(options.onListenerError);
@@ -110,6 +113,17 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         }
         this.unwatch = [];
         this.setState({ status: 'stopped' });
+    }
+
+    /** Turns a layer on to stay, until the keyboard loses its power. It does nothing without a keyboard. */
+    moveToLayer(layer: number): void {
+        const { connection } = this;
+        this.send(moveToLayer(layer)).catch(e => {
+            if (!isCancelled(e) && connection === this.connection) {
+                this.emit('warning', `The base layer could not be turned on: ${errorMessage(e)}`);
+                this.disconnected();
+            }
+        });
     }
 
     private async connect(): Promise<void> {
@@ -188,14 +202,19 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
         }
     }
 
-    private async send(report: Uint8Array): Promise<void> {
-        if (!this.connection) {
-            return;
-        }
-        const written = await this.connection.write(report, this.cancellable);
-        if (written !== report.length) {
-            throw new Error(`short write: ${written} of ${report.length} bytes`);
-        }
+    private send(report: Uint8Array): Promise<void> {
+        const { connection } = this;
+        const sent = this.sending.then(async () => {
+            if (!connection || connection !== this.connection) {
+                return;
+            }
+            const written = await connection.write(report, this.cancellable);
+            if (written !== report.length) {
+                throw new Error(`short write: ${written} of ${report.length} bytes`);
+            }
+        });
+        this.sending = sent.catch(() => {});
+        return sent;
     }
 
     private async readLoop(connection: HidConnection, cancellable: Gio.Cancellable | null): Promise<void> {
@@ -258,6 +277,7 @@ export class VoyagerDevice extends Emitter<DeviceEvents> {
     private closeConnection(): void {
         const connection = this.connection;
         this.connection = null;
+        this.sending = Promise.resolve();
         connection?.close();
     }
 

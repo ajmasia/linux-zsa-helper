@@ -17,6 +17,7 @@ import { POSITIONS, type Position } from '../core/overlay/placement.js';
 import { screenChoices, type ScreenChoice } from '../core/overlay/screens.js';
 import { errorMessage } from '../lib/errors.js';
 import type { Autostart } from './autostart.js';
+import { BaseLayerGroup } from './base-layer-group.js';
 import { ChoiceRow } from './choice-row.js';
 import { LayersGroup } from './layers-group.js';
 import { percentRow } from './percent-row.js';
@@ -68,6 +69,7 @@ export class PreferencesWindow {
     });
     private readonly shortcut = new Adw.ActionRow({ title: 'Pin the overlay', useMarkup: false });
     private readonly shortcutButton = new Gtk.Button({ valign: Gtk.Align.CENTER });
+    private readonly baseLayer: BaseLayerGroup;
     private readonly layers: LayersGroup;
     private readonly stack = new Adw.ViewStack();
     private readonly quit = new Gtk.Button({ label: 'Quit', actionName: 'app.quit', tooltipText: 'Stop ZSA Helper' });
@@ -92,6 +94,7 @@ export class PreferencesWindow {
             cssClasses: ['flat'],
         });
         this.shortcut.add_suffix(this.shortcutButton);
+        this.baseLayer = new BaseLayerGroup(settings);
         this.layers = new LayersGroup(settings);
 
         const { stack } = this;
@@ -101,8 +104,8 @@ export class PreferencesWindow {
             stack.add_titled_with_icon(page, name, title, iconName);
         };
         // The tabs, and what is in them, in the order of the macOS app.
-        add('general', 'General', 'preferences-system-symbolic', [this.loginGroup(), this.overlayGroup()]);
-        add('layers', 'Layers', 'view-dual-symbolic', [this.layers.group]);
+        add('general', 'General', 'preferences-system-symbolic', [this.loginGroup(), this.overlayGroup(), this.keyboardGroup()]);
+        add('layers', 'Layers', 'view-dual-symbolic', [this.baseLayer.group, this.layers.group]);
         add('appearance', 'Appearance', 'applications-graphics-symbolic', [this.lookGroup(), this.placeGroup(), this.topBarGroup()]);
         add('status', 'Status', 'dialog-information-symbolic', [this.group]);
 
@@ -147,6 +150,13 @@ export class PreferencesWindow {
             this.settings.bind('show-on-hold', row, 'sensitive', Gio.SettingsBindFlags.GET);
             group.add(row);
         }
+        return group;
+    }
+
+    private keyboardGroup(): Adw.PreferencesGroup {
+        const group = new Adw.PreferencesGroup({ title: 'Keyboard' });
+        group.add(this.switchRow('bring-back-base-layer', 'Bring back the base layer',
+            'Without power, the keyboard forgets its layer and starts on the first one. The app turns it on again, without saving anything on the keyboard'));
         return group;
     }
 
@@ -254,7 +264,9 @@ export class PreferencesWindow {
         this.shortcutButton.label = askAgain ? 'Ask Again' : 'Change…';
         this.shortcutButton.actionName = askAgain ? 'app.ask-shortcut' : 'app.change-shortcut';
 
-        this.layers.show(layout.state === 'loaded' || layout.state === 'loading' ? layout.layout : null);
+        const current = layout.state === 'loaded' || layout.state === 'loading' ? layout.layout : null;
+        this.baseLayer.show(current);
+        this.layers.show(current);
 
         const rows = [...describeStatus(keyboard, layout, base), describeOverlay(overlay), this.version];
         while (this.rows.length > rows.length) {

@@ -51,6 +51,32 @@ describe('VoyagerDevice', () => {
         device.stop();
     });
 
+    it('turns on a layer once paired, one report at a time', async () => {
+        const { device, environment } = setup();
+        device.moveToLayer(3);
+        device.start();
+        await waitFor(() => environment.connections.length === 1, 'connection');
+        device.moveToLayer(4);
+        await waitFor(() => environment.last.written.length === 4, 'the layer');
+        expect(environment.last.written.map(w => w[1])).toEqual([0xfe, 0x00, 0x01, 0x04]);
+        expect([...environment.last.written[3]!]).toEqual([0, 0x04, 1, 4, ...Array.from({ length: 29 }, () => 0)]);
+        expect(environment.last.overlapped).toBe(false);
+        device.stop();
+    });
+
+    it('connects again when a layer cannot be turned on', async () => {
+        const { device, environment } = setup();
+        const warnings: string[] = [];
+        device.on('warning', warning => warnings.push(warning));
+        device.start();
+        await waitFor(() => environment.connections.length === 1 && environment.last.written.length === 3, 'handshake');
+        environment.last.failWrites = true;
+        device.moveToLayer(4);
+        await waitFor(() => environment.connections.length === 2 && environment.last.written.length === 3, 'another connection');
+        expect(warnings).toEqual(['The base layer could not be turned on: Broken pipe']);
+        device.stop();
+    });
+
     it('reconnects after the device goes away', async () => {
         const { device, environment, states } = setup();
         device.start();

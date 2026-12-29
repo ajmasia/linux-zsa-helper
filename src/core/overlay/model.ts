@@ -18,7 +18,10 @@ export interface KeyEvent {
 interface ActiveLayer {
     layout: Layout;
     layer: number;
+    /** On which the overlay hides. */
     base: number;
+    /** The one that the keyboard uses for transparent keys, whatever is chosen. */
+    resting: number;
 }
 
 /** When a layer shows the overlay on its own. Pinned, it shows them all. */
@@ -26,9 +29,11 @@ export interface Rules {
     showOnHold: boolean;
     delays: Delays;
     quietLayers: QuietLayers;
+    /** The layers chosen as the base ones, by the id of their Oryx layout. Without one, it is where the keyboard rests. */
+    baseLayers: Readonly<Record<string, number>>;
 }
 
-export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {} };
+export const DEFAULT_RULES: Rules = { showOnHold: true, delays: DEFAULT_DELAYS, quietLayers: {}, baseLayers: {} };
 
 /** What the overlay shows and when, from what the keyboard reports. */
 export class OverlayModel {
@@ -66,14 +71,19 @@ export class OverlayModel {
         return this.pinnedByUser;
     }
 
-    /** The layer the keyboard rests on, or null without a layout. */
+    /** The base layer: the chosen one, or the one the keyboard rests on. Null without a layout. */
     get base(): number | null {
         return this.activeLayer()?.base ?? null;
     }
 
-    /** The same, but null until the keyboard has rested on a layer. */
-    get detectedBase(): number | null {
-        return this.layout && this.baseLayer.base;
+    /** The same, but null until it is known: chosen, or the keyboard has rested on a layer. */
+    get knownBase(): number | null {
+        return this.layout && (this.chosenBase(this.layout) ?? this.baseLayer.base);
+    }
+
+    /** The layer the keyboard was last seen resting on, whatever is chosen. Null until it does. */
+    get resting(): number | null {
+        return this.baseLayer.base;
     }
 
     setStatus(keyboard: KeyboardStatus, layout: LayoutStatus): void {
@@ -155,7 +165,7 @@ export class OverlayModel {
             // What the key does is not known yet.
             return false;
         }
-        return index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.base);
+        return index === undefined || !waitsForNextKey(active.layout, active.layer, index, active.resting);
     }
 
     private activeLayer(): ActiveLayer | null {
@@ -163,8 +173,15 @@ export class OverlayModel {
         if (!this.layout || !first) {
             return null;
         }
-        const base = this.baseLayer.base ?? first.index;
-        return { layout: this.layout, layer: this.layer ?? base, base };
+        const resting = this.baseLayer.base ?? first.index;
+        const base = this.chosenBase(this.layout) ?? resting;
+        return { layout: this.layout, layer: this.layer ?? resting, base, resting };
+    }
+
+    /** Another revision of the layout may not have that layer. */
+    private chosenBase({ layoutId, layers }: Layout): number | null {
+        const { baseLayers } = this.rules;
+        return Object.hasOwn(baseLayers, layoutId) && layers.some(({ index }) => index === baseLayers[layoutId]) ? baseLayers[layoutId]! : null;
     }
 
     /** The places of the keys held right now, in the order of `VOYAGER_KEYS`. */
@@ -177,7 +194,8 @@ export class OverlayModel {
 
     private update(): void {
         const active = this.activeLayer();
-        if (!active || active.layer === active.base || !this.showsOnHold(active)) {
+        // Without a layer told, the one it rests on is a guess.
+        if (!active || this.layer === null || active.layer === active.base || !this.showsOnHold(active)) {
             this.visibility.setLayerActive(false);
         } else if (this.baseLayer.settling) {
             this.visibility.layerSettling();
@@ -197,12 +215,12 @@ export class OverlayModel {
         const visible = !this.screenLocked && (pinned || this.visibility.visible);
         const leaving = !pinned && this.visibility.leaving;
         const { shown } = this;
-        const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.base !== shown.base);
+        const changed = active !== null && (active.layout !== shown?.layout || active.layer !== shown.layer || active.resting !== shown.resting);
         // While hidden or about to hide it keeps the last layer, so the base one never flashes.
         const redraw = visible && !leaving && changed;
         if (redraw) {
             this.shown = active;
-            this.scene = sceneFor(active.layout, active.layer, active.base);
+            this.scene = sceneFor(active.layout, active.layer, active.resting);
         }
         // While hidden there is nothing to light up, and nothing to tell.
         const pressed = visible && this.lightKeys ? this.pressedKeys() : [];

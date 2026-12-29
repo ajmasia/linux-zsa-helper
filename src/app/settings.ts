@@ -1,5 +1,6 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import type { RememberedLayer, RememberedLayers } from '../core/overlay/base-layer-memory.js';
 import type { Rules } from '../core/overlay/model.js';
 import { connectorFor, type ChosenScreen, type ConnectedScreen, type Screen } from '../core/overlay/screens.js';
 import type { Place, Position } from '../core/overlay/placement.js';
@@ -29,6 +30,7 @@ export function rulesOf(settings: Gio.Settings): Rules {
         showOnHold: settings.get_boolean('show-on-hold'),
         delays: { showMs: settings.get_int('show-delay'), hideMs: settings.get_int('hide-delay') },
         quietLayers: quietLayersOf(settings),
+        baseLayers: baseLayersOf(settings),
     };
 }
 
@@ -81,4 +83,25 @@ export function quietLayersOf(settings: Gio.Settings): QuietLayers {
 
 export function setQuietLayers(settings: Gio.Settings, quiet: Record<string, number[]>): void {
     settings.set_value('quiet-layers', new GLib.Variant('a{sau}', quiet));
+}
+
+/** The layers chosen as the base ones, for the overlay. */
+export function baseLayersOf(settings: Gio.Settings): Rules['baseLayers'] {
+    return settings.get_value('base-layers').deepUnpack() as Rules['baseLayers'];
+}
+
+/** `null` for the one the keyboard rests on. */
+export function chooseBaseLayer(settings: Gio.Settings, layoutId: string, layer: number | null): void {
+    const others = Object.entries(baseLayersOf(settings)).filter(([id]) => id !== layoutId);
+    settings.set_value('base-layers', new GLib.Variant('a{su}', Object.fromEntries(layer === null ? others : [...others, [layoutId, layer]])));
+}
+
+export function restingLayersOf(settings: Gio.Settings): RememberedLayers {
+    const saved = settings.get_value('resting-layers').deepUnpack() as Record<string, [number, string]>;
+    return Object.fromEntries(Object.entries(saved).map(([id, [index, title]]): [string, RememberedLayer] => [id, { index, title }]));
+}
+
+export function setRestingLayers(settings: Gio.Settings, layers: RememberedLayers): void {
+    const value = Object.fromEntries(Object.entries(layers).map(([id, { index, title }]): [string, [number, string]] => [id, [index, title]]));
+    settings.set_value('resting-layers', new GLib.Variant('a{s(us)}', value));
 }

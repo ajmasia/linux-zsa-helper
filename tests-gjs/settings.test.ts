@@ -1,5 +1,5 @@
 import Gio from 'gi://Gio';
-import { chooseScreen, chosenScreen, lookOf, openSettings, placeOf, rulesOf, setQuietLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
+import { baseLayersOf, chooseBaseLayer, chooseScreen, chosenScreen, lookOf, openSettings, placeOf, restingLayersOf, rulesOf, setQuietLayers, setRestingLayers, TOP_BAR_STYLES, topBarOf } from '../src/app/settings.js';
 import { DEFAULT_RULES } from '../src/core/overlay/model.js';
 import { DEFAULT_PLACE, POSITIONS } from '../src/core/overlay/placement.js';
 import { DEFAULT_LOOK } from '../src/core/overlay/scene.js';
@@ -18,6 +18,25 @@ describe('openSettings', () => {
         expect(rulesOf(settings)).toEqual(DEFAULT_RULES);
         expect(lookOf(settings)).toEqual(DEFAULT_LOOK);
         expect(placeOf(settings, [])).toEqual(DEFAULT_PLACE);
+    });
+
+    it('chooses the base layer of each layout, and goes back to the automatic one', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        chooseBaseLayer(settings, 'aOa9o', 0);
+        chooseBaseLayer(settings, 'other', 2);
+        chooseBaseLayer(settings, 'other', 3);
+        expect(rulesOf(settings).baseLayers).toEqual({ aOa9o: 0, other: 3 });
+        chooseBaseLayer(settings, 'other', null);
+        expect(baseLayersOf(settings)).toEqual({ aOa9o: 0 });
+    });
+
+    it('brings back the base layer unless told otherwise, and remembers it', () => {
+        const settings = openSettings(Gio.memory_settings_backend_new());
+        expect(settings.get_boolean('bring-back-base-layer')).toBe(true);
+        expect(restingLayersOf(settings)).toEqual({});
+        const layers = { aOa9o: { index: 4, title: 'Sym+Num' }, other: { index: 0, title: '' } };
+        setRestingLayers(settings, layers);
+        expect(restingLayersOf(settings)).toEqual(layers);
     });
 
     it('takes every position, and nothing else', () => {

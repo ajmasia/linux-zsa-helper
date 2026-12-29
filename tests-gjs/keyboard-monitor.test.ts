@@ -49,6 +49,19 @@ describe('KeyboardMonitor', () => {
         monitor.stop();
     });
 
+    it('tells each time that the keyboard says its layer, before the status, even if it is the same', async () => {
+        const { monitor, environment } = setup();
+        await waitFor(() => monitor.status.device === 'connected', 'connected');
+        const seen: (number | null)[] = [];
+        monitor.on('layer-told', () => seen.push(monitor.status.layer));
+        environment.last.push(report(0x05, 0x02, 0xfe));
+        await waitFor(() => monitor.status.layer === 2, 'layer 2');
+        environment.last.push(report(0x05, 0x02, 0xfe));
+        await waitFor(() => seen.length === 2, 'the same again');
+        expect(seen).toEqual([null, 2]);
+        monitor.stop();
+    });
+
     it('forgets the firmware when the keyboard goes away', async () => {
         const { monitor, environment } = setup();
         await waitFor(() => monitor.status.device === 'connected', 'connected');

@@ -1,6 +1,7 @@
 // The app with a fake keyboard and a fake Oryx. It takes the state from the file in ZSA_FAKE_KEYBOARD:
 // none, voyager, flashed (a new revision, without a network), moonlander or denied. With a Voyager, `hold`
-// holds the key of a layer and `release` lets it go; `rest` turns that layer on to stay. `suspend` loses the release of a letter.
+// holds the key of a layer and `release` lets it go; `rest` turns that layer on to stay, and `rest-last` the last one. `suspend` loses the release of a letter.
+// `suspend-off` also takes its power, but not its connection: it starts on its first layer.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -20,6 +21,7 @@ const environment = new FakeEnvironment();
 const api = new FakeApi();
 let state = '';
 let answered = 0;
+let obeyed = 0;
 
 function follow(): boolean {
     const wanted = new TextDecoder().decode(GLib.file_get_contents(file)[1]).trim();
@@ -31,10 +33,25 @@ function follow(): boolean {
             environment.last.push(report(held ? 0x06 : 0x07, 0, 5, 0xfe));
             environment.last.push(report(0x05, held ? 1 : 0, 0xfe));
         }
-    } else if (wanted === 'rest') {
+    } else if (wanted === 'rest' || wanted === 'rest-last') {
         if (wanted !== state) {
             state = wanted;
-            environment.last.push(report(0x05, 1, 0xfe));
+            environment.last.push(report(0x05, wanted === 'rest' ? 1 : 4, 0xfe));
+        }
+    } else if (wanted === 'suspend-off') {
+        if (wanted !== state) {
+            state = wanted;
+            const { written } = environment.last;
+            const before = written.length;
+            environment.resume!();
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+                // It answers once it is paired.
+                if (!written.slice(before).some(sent => sent[1] === 0x01)) {
+                    return GLib.SOURCE_CONTINUE;
+                }
+                environment.last.push(report(0x05, 0, 0xfe));
+                return GLib.SOURCE_REMOVE;
+            });
         }
     } else if (wanted === 'suspend') {
         if (wanted !== state) {
@@ -61,7 +78,7 @@ function follow(): boolean {
         const connection = environment.last;
         const revision = state === 'flashed' ? 'aOa9o/newRev2' : 'aOa9o/nlzDl9';
         const answer = () => {
-            connection.push(report(0xfe, 0x05, 0xfe));
+            connection.push(report(0xfe, 0x06, 0xfe));
             connection.push(report(0x00, ...[...revision].map(c => c.charCodeAt(0)), 0xfe));
             connection.push(report(0x05, 0x00, 0xfe));
         };
@@ -73,6 +90,12 @@ function follow(): boolean {
             answer();
         }
     }
+    const orders = environment.connections.flatMap(({ written }) => written.filter(sent => sent[1] === 0x04));
+    for (const [, , , layer] of orders.slice(obeyed)) {
+        print(`Asked for the layer ${layer}`);
+        environment.last.push(report(0x05, layer!, 0xfe));
+    }
+    obeyed = orders.length;
     return GLib.SOURCE_CONTINUE;
 }
 follow();
@@ -87,7 +110,10 @@ const application = createApplication({
 /** The rows of the window, as the user reads them. */
 function rows(widget: Gtk.Widget): string[] {
     if (widget instanceof Adw.ComboRow) {
-        const labels = widget.model as Gtk.StringList;
+        const labels = widget.model as Gtk.StringList | null;
+        if (!labels) {
+            return [];
+        }
         const choice = `${widget.title}: ${labels.get_string(widget.selected)} of ${Array.from({ length: labels.get_n_items() }, (_, i) => labels.get_string(i)).join(', ')}`;
         return widget.subtitle ? [choice, `${widget.title}: ${widget.subtitle}`] : [choice];
     }
@@ -156,7 +182,7 @@ function slide(widget: Gtk.Widget, title: string, value: number): void {
 /** Chooses in a list: the file has the title of its row and what to choose, in two lines. */
 const chooseFile = `${file}-choose`;
 function choose(widget: Gtk.Widget, title: string, label: string): void {
-    if (widget instanceof Adw.ComboRow && widget.title === title) {
+    if (widget instanceof Adw.ComboRow && widget.model && widget.title === title) {
         const labels = widget.model as Gtk.StringList;
         for (let i = 0; i < labels.get_n_items(); i++) {
             if (labels.get_string(i) === label) {

@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
+import { BaseLayerMemory } from '../core/overlay/base-layer-memory.js';
 import { OverlayModel } from '../core/overlay/model.js';
 import type { OverlayState } from '../core/overlay/scene.js';
 import { connectionOf, shortcutKeys, statusLines } from '../core/status.js';
@@ -18,7 +19,7 @@ import { GlobalShortcut } from './global-shortcut.js';
 import { OverlayProcess } from './overlay-process.js';
 import { acceleratorLabel, PreferencesWindow } from './preferences-window.js';
 import { Screens } from './screens.js';
-import { lookOf, openSettings, placeOf, quietLayersOf, rulesOf, topBarOf } from './settings.js';
+import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, setRestingLayers, topBarOf } from './settings.js';
 import { TrayIcon } from './tray-icon.js';
 
 export const APP_ID = 'dev.ajmasia.ZsaHelper';
@@ -51,13 +52,19 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         draw();
         locks.follow(state.visible);
     }, () => {
+        remember();
         showTray();
         showStatus();
     });
+    const memory = new BaseLayerMemory(
+        { read: () => restingLayersOf(settings), write: layers => setRestingLayers(settings, layers) },
+        layer => keyboard.moveToLayer(layer),
+    );
+    const remember = () => memory.update(keyboard.status, layouts.status, model.resting);
     const shortcut = new GlobalShortcut(APP_ID, { id: 'pin-overlay', description: 'Pin the overlay', trigger: 'LOGO+ALT+k' });
     let window: PreferencesWindow | null = null;
     let background = false;
-    const showStatus = () => window?.show(keyboard.status, layouts.status, model.detectedBase, overlay.status, shortcut.status, tray.status);
+    const showStatus = () => window?.show(keyboard.status, layouts.status, model.knownBase, overlay.status, shortcut.status, tray.status);
     const canRefresh = () => keyboard.status.device === 'connected' && ['loaded', 'failed'].includes(layouts.status.state);
 
     const tray = new TrayIcon(APP_ID);
@@ -148,6 +155,7 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const update = () => {
             refresh.enabled = canRefresh();
             model.setStatus(keyboard.status, layouts.status);
+            remember();
             showTray();
             showStatus();
         };
@@ -156,7 +164,11 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             update();
         });
         keyboard.on('press', event => model.handleKey(event));
-        keyboard.on('resume', () => model.forgetKeys());
+        keyboard.on('resume', () => {
+            memory.resumed();
+            model.forgetKeys();
+        });
+        keyboard.on('layer-told', () => memory.layerTold());
         layouts.on('status', update);
         overlay.on('status', showStatus);
         Gio.NetworkMonitor.get_default().connect('network-changed', (_monitor, available) => {
@@ -165,16 +177,22 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             }
         });
         const rules = () => model.setRules(rulesOf(settings));
-        for (const key of ['show-on-hold', 'show-delay', 'hide-delay', 'quiet-layers']) {
+        for (const key of ['show-on-hold', 'show-delay', 'hide-delay', 'quiet-layers', 'base-layers']) {
             settings.connect(`changed::${key}`, rules);
         }
         rules();
+        const bringBack = () => {
+            memory.enabled = settings.get_boolean('bring-back-base-layer');
+        };
+        settings.connect('changed::bring-back-base-layer', bringBack);
+        bringBack();
         for (const key of ['opacity', 'scale', 'keys-only', 'position', 'screen']) {
             settings.connect(`changed::${key}`, draw);
         }
-        for (const name of ['top-bar', 'show-on-hold', 'quiet-layers']) {
+        for (const name of ['top-bar', 'show-on-hold', 'quiet-layers', 'base-layers']) {
             settings.connect(`changed::${name}`, showTray);
         }
+        settings.connect('changed::base-layers', showStatus);
         tray.on('action', act);
         tray.on('status', showStatus);
         showTray();
