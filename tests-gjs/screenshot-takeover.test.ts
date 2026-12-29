@@ -30,7 +30,7 @@ describe('ScreenshotTakeover', () => {
         const custom = Gio.Settings.new_with_backend_and_path(`${MEDIA}.custom-keybinding`, backend, OURS);
         const tool = () => shell.get_strv('show-screenshot-ui');
         const list = () => media.get_strv('custom-keybindings');
-        return { settings, shell, media, custom, tool, list, create: () => new ScreenshotTakeover(settings, command, backend, () => {}) };
+        return { backend, settings, shell, media, custom, tool, list, create: () => new ScreenshotTakeover(settings, command, backend, () => {}) };
     };
 
     it('takes the shortcut and gives it back as it was', () => {
@@ -85,5 +85,13 @@ describe('ScreenshotTakeover', () => {
         expect(notInstalled.create().available).toBe(false);
         notInstalled.create().take();
         expect(notInstalled.tool()).toEqual(['Print']);
+    });
+
+    it('gives back what an installed app left taken', () => {
+        const { settings, tool, list, backend, create } = setup();
+        create().take();
+        new ScreenshotTakeover(settings, null, backend, () => {}).take();
+        expect(tool()).toEqual(['Print']);
+        expect(list()).toEqual([]);
     });
 });

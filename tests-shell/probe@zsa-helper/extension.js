@@ -1418,6 +1418,7 @@ async function checkScreenshotTool() {
         check(`it is not in the screenshot ${turn}`, !(await overlayInScreenshot(typist, 0)));
     }
     const ui = Main.screenshotUI;
+    const { menu } = Main.panel.statusArea.quickSettings;
     const press = async key => {
         typist.notify_keyval(now(), key, Clutter.KeyState.PRESSED);
         await wait(30);
@@ -1430,6 +1431,21 @@ async function checkScreenshotTool() {
     const saved = () => new TextDecoder().decode(GLib.spawn_command_line_sync(`find ${GLib.get_home_dir()} -name "Screenshot*.png"`)[1]).trim();
     check('the screenshot is saved', await until(saved));
     check('and copied', await until(() => global.display.get_selection().get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD).includes('image/png')));
+
+    menu.open(false);
+    await wait(400);
+    await press(Clutter.KEY_Print);
+    check('it also opens with a menu of GNOME open', await until(() => ui.visible));
+    ui.close(true);
+    menu.close(false);
+    await wait(400);
+
+    app.send_signal(15);
+    await until(() => !app.running);
+    check('ended by the system, GNOME has its shortcut again', tool() === 'Print');
+    app = launch('--background');
+    await until(() => tool() === '');
+    await wait(1500);
 
     app.force_exit();
     await until(() => !app.running);

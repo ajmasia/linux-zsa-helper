@@ -27,10 +27,11 @@ import { openScreenshotTool } from './screenshot-tool.js';
 import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, saveDrop, setRestingLayers, topBarOf } from './settings.js';
 import { TrayIcon } from './tray-icon.js';
 
+const SIGTERM = 15;
 /** Time for the overlay to be gone from the screen, which mostly takes a few milliseconds. */
 const GONE_MS = 100;
-/** If the desktop never says that the user is done with the tool. */
-const TOOL_MS = 120_000;
+/** The tool is over everything once it opens. The desktop says nothing if it does not, as while the screen is being recorded. */
+const TOOL_MS = 5000;
 
 /** What the app talks to; replaced by fakes in tests. */
 export interface ApplicationOptions {
@@ -188,6 +189,12 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const changeShortcut = new Gio.SimpleAction({ name: 'change-shortcut' });
         changeShortcut.connect('activate', () => shortcut.change());
         application.add_action(changeShortcut);
+
+        // Ended in this way it also has to give back what it took from the desktop.
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, SIGTERM, () => {
+            application.quit();
+            return GLib.SOURCE_REMOVE;
+        });
 
         const screenshot = new Gio.SimpleAction({ name: 'screenshot' });
         screenshot.connect('activate', takeScreenshot);

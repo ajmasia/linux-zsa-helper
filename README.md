@@ -231,9 +231,10 @@ the details of the keyboard and its layout.
   preferences of the app.
 - **The overlay is still in a screenshot:** GNOME freezes the screen as soon as the key is pressed. Switch on *Open the screenshot tool from
   here* in the preferences: the shortcut goes through the app, which hides the overlay first. It is for the tool, `Print`, and not for the
-  shortcuts that take the screenshot at once.
-- **`Print` does nothing after removing the app:** it was removed while it was open with that switch on. Give the shortcut back in the
-  settings of GNOME: *Keyboard*, *View and Customize Shortcuts*, *Screenshots*.
+  shortcuts that take the screenshot at once. If you have several for the tool, only the first one goes through the app. Opened in this way, the
+  tool does not record videos: use the shortcut of GNOME for that.
+- **`Print` does nothing after removing the app:** switch that off before removing it. If it is too late, give the shortcut back in the settings
+  of GNOME: *Keyboard*, *View and Customize Shortcuts*, *Screenshots*.
 - **Logs:** `journalctl --user -b | grep zsa-helper`. They have neither key presses nor layers.
 
 **Known limitations:**

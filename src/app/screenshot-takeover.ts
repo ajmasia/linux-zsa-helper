@@ -5,6 +5,10 @@ const SHELL_SCHEMA = 'org.gnome.shell.keybindings';
 const SHELL_NAME = 'show-screenshot-ui';
 const MEDIA_SCHEMA = 'org.gnome.settings-daemon.plugins.media-keys';
 const CUSTOM_LIST = 'custom-keybindings';
+/** GNOME takes its own ones there too, and also with a menu open. The others only with this. */
+const EVERYWHERE = 'enable-in-lockscreen';
+/** Without it, the portal cannot open the tool. */
+const PORTAL_BACKEND = 'org.freedesktop.impl.portal.desktop.gnome';
 const CUSTOM_PATH = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/zsa-helper-screenshot/';
 /** In the settings of the app: the shortcut that has to go back to GNOME. */
 const TAKEN = 'taken-shortcut';
@@ -22,8 +26,8 @@ export class ScreenshotTakeover {
 
     constructor(
         private readonly settings: Gio.Settings,
-        /** What the shortcut runs; null when the app is not installed. */
-        private readonly command: string | null = GLib.find_program_in_path('zsa-helper') && 'zsa-helper --screenshot',
+        /** What the shortcut runs; null when the app is not installed, or could not open the tool. */
+        private readonly command: string | null = findCommand(),
         backend: Gio.SettingsBackend | null = null,
         private readonly sleep = (ms: number) => GLib.usleep(ms * 1000),
     ) {
@@ -44,6 +48,8 @@ export class ScreenshotTakeover {
     take(): void {
         const { shell, media, custom, settings, command } = this;
         if (!this.available || !shell || !media || !custom) {
+            // An app that was installed may have left it taken.
+            this.giveBack();
             return;
         }
         const own = shell.get_strv(SHELL_NAME);
@@ -55,6 +61,9 @@ export class ScreenshotTakeover {
         settings.set_string(TAKEN, shortcut);
         custom.set_string('name', 'Screenshot (ZSA Helper)');
         custom.set_string('command', command!);
+        if (custom.settingsSchema.has_key(EVERYWHERE)) {
+            custom.set_boolean(EVERYWHERE, true);
+        }
         if (!custom.get_string('binding')) {
             custom.set_string('binding', shortcut);
         }
@@ -74,7 +83,7 @@ export class ScreenshotTakeover {
         // The user may have chosen other keys for it meanwhile.
         const shortcut = custom.get_string('binding') || taken;
         media.set_strv(CUSTOM_LIST, media.get_strv(CUSTOM_LIST).filter(path => path !== CUSTOM_PATH));
-        ['name', 'command', 'binding'].forEach(name => custom.reset(name));
+        custom.settingsSchema.list_keys().forEach(name => custom.reset(name));
         // Without the main loop, which may have ended with the app.
         Gio.Settings.sync();
         this.sleep(LET_GO_MS);
@@ -88,5 +97,21 @@ export class ScreenshotTakeover {
         settings.reset(TAKEN);
         // The app may be about to end.
         Gio.Settings.sync();
+    }
+}
+
+/** With its whole path: the service that runs it may look for programs in other folders. */
+function findCommand(): string | null {
+    const program = GLib.find_program_in_path('zsa-helper');
+    return program && hasPortal() ? `${GLib.shell_quote(program)} --screenshot` : null;
+}
+
+function hasPortal(): boolean {
+    try {
+        const answer = Gio.DBus.session.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListActivatableNames',
+            null, null, Gio.DBusCallFlags.NONE, 1000, null);
+        return (answer.recursiveUnpack() as [string[]])[0].includes(PORTAL_BACKEND);
+    } catch {
+        return false;
     }
 }
