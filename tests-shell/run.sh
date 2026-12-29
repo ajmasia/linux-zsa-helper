@@ -61,6 +61,7 @@ checks=(
     "base-layer base-layer 1,1"
     "screens screens 1,1"
     "screenshots screenshots 1,1"
+    "shortcut-tool screenshot-tool 1,1"
     "peek peek 1,1"
     "drag-1 drag 1,1"
     "drag-mixed drag 1.75,1"

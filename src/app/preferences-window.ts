@@ -87,6 +87,8 @@ export class PreferencesWindow {
         private readonly settings: Gio.Settings,
         private readonly autostart: Autostart,
         private readonly screens: Screens,
+        /** Whether the app can take the shortcut of the desktop for screenshots. */
+        private readonly canOpenTool: boolean,
         /** Whether what changes the overlay is in use, to show it meanwhile. */
         onAppearance: (open: boolean) => void,
     ) {
@@ -160,7 +162,16 @@ export class PreferencesWindow {
             group.add(row);
         }
         group.add(this.switchRow('hide-for-screenshots', 'Hide when taking a screenshot', 
-            'With a key of the Voyager that presses a shortcut of GNOME for it. If the overlay is still there, give that key something to do when held in Oryx: GNOME then takes it later'));
+            'With a key of the Voyager that presses a shortcut of GNOME for it'));
+        const tool = this.switchRow('open-screenshot-tool', 'Open the screenshot tool from here', this.canOpenTool
+            ? 'GNOME may take the screenshot before the overlay is gone. With this, its shortcut goes through the app, which changes it in the settings of GNOME while it is open'
+            : 'It needs ZSA Helper to be installed, and to find the settings and the portal of GNOME (xdg-desktop-portal-gnome)');
+        const sync = () => {
+            tool.sensitive = this.canOpenTool && this.settings.get_boolean('hide-for-screenshots');
+        };
+        this.settings.connect('changed::hide-for-screenshots', sync);
+        sync();
+        group.add(tool);
         return group;
     }
 

@@ -112,7 +112,7 @@ Plug the keyboard in again after installing the app, so that it can be read.
 Download the `.deb` of the [last version](https://github.com/ajmasia/linux-zsa-helper/releases/latest) and, in its folder:
 
 ```sh
-sudo apt install ./zsa-helper_0.2.0_all.deb
+sudo apt install ./zsa-helper_0.2.1_all.deb
 ```
 
 Do the same with the file of a new version to update it. These are optional:
@@ -132,7 +132,7 @@ To update it, run `git pull` and `makepkg -si` again in that folder.
 
 On Wayland, the overlay needs `xorg-xwayland`. These are optional:
 
-- `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut.
+- `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut, and to open the screenshot tool from the app.
 - `gnome-shell-extension-appindicator`, for the icon in the top bar. Turn it on as the [requirements](#requirements) say.
 - `sqlite`, to use Keymapp's copy of a layout when Oryx cannot be reached.
 
@@ -195,6 +195,7 @@ rm -r ~/.local/share/zsa-helper
 | Show while a layer is held | On |
 | Delay to show / to hide | 150 ms / 300 ms |
 | Hide when taking a screenshot | On, for keys that press, tapped or held, a shortcut of GNOME for it, or one of yours whose command has *screenshot* |
+| Open the screenshot tool from here | Off. When on, `Print` goes through the app, which changes that shortcut in the settings of GNOME while it is open |
 | Bring back the base layer | On |
 | **Layers** | |
 | Base layer | Automatic: the one the keyboard rests on |
@@ -228,8 +229,12 @@ the details of the keyboard and its layout.
 - **There is no icon in the top bar:** GNOME only shows it with the AppIndicator extension. See the [requirements](#requirements).
 - **The shortcut does nothing after changing its keys in the settings of GNOME:** log out and in again, or change them from the
   preferences of the app.
-- **The overlay is still in a screenshot:** GNOME takes it as soon as the key is typed. Give that key something to do when held in Oryx: the
-  keyboard then types it when you let go, and the overlay is already gone.
+- **The overlay is still in a screenshot:** GNOME freezes the screen as soon as the key is pressed. Switch on *Open the screenshot tool from
+  here* in the preferences: the shortcut goes through the app, which hides the overlay first. It is for the tool, `Print`, and not for the
+  shortcuts that take the screenshot at once. If you have several for the tool, only the first one goes through the app. Opened in this way, the
+  tool does not record videos: use the shortcut of GNOME for that.
+- **`Print` does nothing after removing the app:** switch that off before removing it. If it is too late, give the shortcut back in the settings
+  of GNOME: *Keyboard*, *View and Customize Shortcuts*, *Screenshots*.
 - **Logs:** `journalctl --user -b | grep zsa-helper`. They have neither key presses nor layers.
 
 **Known limitations:**

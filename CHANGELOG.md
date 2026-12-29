@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+### Fixed
+
+- **The overlay was still in the screenshots** taken with a plain key, as GNOME freezes the screen as soon as it is pressed. *Open the
+  screenshot tool from here*, in *General*, makes its shortcut go through the app, which hides the overlay first. It works with any
+  keyboard, and changes nothing on the Voyager. It is off by default, as it changes that shortcut in the settings of GNOME while the
+  app is open.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -50,6 +59,7 @@ The first version.
 - **Packages** for Debian 13 and later and for Arch, and a flake with a module for NixOS. They give access to the Voyager without more steps than
   plugging it in again.
 
-[Unreleased]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ajmasia/linux-zsa-helper/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ajmasia/linux-zsa-helper/releases/tag/v0.1.0

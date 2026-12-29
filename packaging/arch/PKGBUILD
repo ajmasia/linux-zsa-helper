@@ -13,7 +13,7 @@ license=('GPL-3.0-or-later')
 depends=('dconf' 'gjs' 'gtk4>=1:4.18' 'hicolor-icon-theme' 'libadwaita>=1:1.7' 'libsoup3')
 makedepends=('git' 'nodejs' 'pnpm')
 optdepends=('xorg-xwayland: show the overlay on Wayland'
-            'xdg-desktop-portal-gnome: pin the overlay with a global shortcut'
+            'xdg-desktop-portal-gnome: pin the overlay with a shortcut, and open the screenshot tool'
             'gnome-shell-extension-appindicator: icon in the top bar of GNOME'
             'sqlite: use the layouts saved by Keymapp')
 

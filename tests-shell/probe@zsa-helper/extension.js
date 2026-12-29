@@ -39,6 +39,7 @@ let running = null;
 function launch(...args) {
     const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
     launcher.setenv('ZSA_FAKE_KEYBOARD', KEYBOARD, true);
+    launcher.setenv('ZSA_FAKE_COMMAND', `gjs -m ${GLib.path_get_dirname(APP)}/../src/main.js --screenshot`, true);
     if (!running?.running) {
         // What an earlier start wrote would be read again. One more start of the same app writes nothing.
         GLib.unlink(`${OUT}/app.log`);
@@ -1384,6 +1385,118 @@ async function checkPeek() {
     app.force_exit();
 }
 
+async function checkScreenshotTool() {
+    shortcutTools();
+    const typist = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    // It runs the custom shortcuts. Without the bus of the system, where it would look after the keys of the real session.
+    const launcher = new Gio.SubprocessLauncher({ flags: Gio.SubprocessFlags.NONE });
+    launcher.setenv('DBUS_SYSTEM_BUS_ADDRESS', 'unix:path=/nonexistent', true);
+    launcher.set_stderr_file_path(`${OUT}/media-keys.log`);
+    const mediaKeys = launcher.spawnv(['/usr/libexec/gsd-media-keys']);
+    const keys = new Gio.Settings({ schemaId: 'org.gnome.shell.keybindings' });
+    const tool = () => keys.get_strv('show-screenshot-ui').join();
+    set('shortcut-refused', 'true');
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    let app = launch('--background');
+    await wait(2500);
+    const hold = async () => {
+        GLib.file_set_contents(KEYBOARD, 'release');
+        await wait(500);
+        GLib.file_set_contents(KEYBOARD, 'hold');
+        await until(overlay);
+        await wait(400);
+    };
+    await hold();
+    check('it is off at first, and GNOME has its shortcut', tool() === 'Print');
+    check('control: with the key told at the same time, it is in the screenshot', await overlayInScreenshot(typist, 0));
+
+    set('open-screenshot-tool', 'true');
+    check('switched on, the app takes the shortcut', await until(() => tool() === ''));
+    await wait(1000);
+    for (const turn of [1, 2, 3]) {
+        await hold();
+        check(`it is not in the screenshot ${turn}`, !(await overlayInScreenshot(typist, 0)));
+    }
+    const ui = Main.screenshotUI;
+    const { menu } = Main.panel.statusArea.quickSettings;
+    const press = async key => {
+        typist.notify_keyval(now(), key, Clutter.KeyState.PRESSED);
+        await wait(30);
+        typist.notify_keyval(now(), key, Clutter.KeyState.RELEASED);
+    };
+    await press(Clutter.KEY_Print);
+    await until(() => ui.visible);
+    await wait(600);
+    await press(Clutter.KEY_Return);
+    const saved = () => new TextDecoder().decode(GLib.spawn_command_line_sync(`find ${GLib.get_home_dir()} -name "Screenshot*.png"`)[1]).trim();
+    check('the screenshot is saved', await until(saved));
+    check('and copied', await until(() => global.display.get_selection().get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD).includes('image/png')));
+
+    menu.open(false);
+    await wait(400);
+    await press(Clutter.KEY_Print);
+    check('it also opens with a menu of GNOME open', await until(() => ui.visible));
+    ui.close(true);
+    menu.close(false);
+    await wait(400);
+
+    // Held, as the desktop repeats it.
+    const { open } = ui;
+    let opened = 0;
+    ui.open = function (...args) {
+        opened++;
+        return open.apply(this, args);
+    };
+    typist.notify_keyval(now(), Clutter.KEY_Print, Clutter.KeyState.PRESSED);
+    await wait(2500);
+    typist.notify_keyval(now(), Clutter.KEY_Print, Clutter.KeyState.RELEASED);
+    await wait(700);
+    check(`held, it opens the tool once (${opened})`, opened === 1);
+    ui.open = open;
+    ui.close(true);
+    await wait(1200);
+
+    app.force_exit();
+    await until(() => !app.running);
+    check('after a crash, the shortcut is not the one of GNOME', tool() === '');
+    await wait(500);
+    await press(Clutter.KEY_Print);
+    check('but it still opens the tool', await until(() => ui.visible));
+    ui.close(true);
+    GLib.file_set_contents(KEYBOARD, 'voyager');
+    app = launch('--background');
+    await wait(2500);
+    quit();
+    check('quitting ends the app, and well', await until(app.endedWell));
+    check('and GNOME has its shortcut again', await until(() => tool() === 'Print'));
+    check('as it was', keys.get_user_value('show-screenshot-ui') === null);
+    await wait(500);
+    await press(Clutter.KEY_Print);
+    check('which opens the tool', await until(() => ui.visible));
+    ui.close(true);
+    app.force_exit();
+    app = launch('--background');
+    await wait(2500);
+    for (const turn of [1, 2]) {
+        set('open-screenshot-tool', 'false');
+        await until(() => tool() === 'Print');
+        await wait(400);
+        await press(Clutter.KEY_Print);
+        check(`switched off, GNOME opens the tool ${turn}`, await until(() => ui.visible));
+        ui.close(true);
+        await wait(400);
+        set('open-screenshot-tool', 'true');
+        await until(() => tool() === '');
+        await wait(600);
+        await press(Clutter.KEY_Print);
+        check(`switched on, the app does ${turn}`, await until(() => ui.visible));
+        ui.close(true);
+        await wait(400);
+    }
+    app.force_exit();
+    mediaKeys.force_exit();
+}
+
 async function checkWithoutXWayland() {
     GLib.file_set_contents(KEYBOARD, 'voyager');
     const app = launch();
@@ -1402,7 +1515,7 @@ async function checkWithoutXWayland() {
 async function run() {
     Main.overview.hide();
     await wait(500);
-    await { window: checkWindow, screenshots: checkScreenshots, peek: checkPeek, drag: checkDrag, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
+    await { window: checkWindow, screenshots: checkScreenshots, 'screenshot-tool': checkScreenshotTool, peek: checkPeek, drag: checkDrag, overlay: checkOverlay, 'no-xwayland': checkWithoutXWayland, preferences: checkPreferences, 'base-layer': checkBaseLayer, screens: checkScreens, 'first-start': checkFirstStart, 'screen-in-use': checkScreenInUse, shortcut: checkShortcut, tray: checkTray, 'tray-start': checkTrayStart, 'shortcut-refused': checkRefusedShortcut }[GLib.getenv('PROBE_CHECK')]();
 }
 
 let started = false;

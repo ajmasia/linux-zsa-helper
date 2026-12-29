@@ -119,6 +119,7 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, follow);
 
 const application = createApplication({
     lightsDir,
+    screenshotCommand: GLib.getenv('ZSA_FAKE_COMMAND')!,
     keyboard: { environment, timings: { retryDelaysMs: [100], hotplugSettleMs: 20 } },
     layouts: new LayoutService({ api, cache: new MemoryStore(), keymapp: async () => null }),
 });

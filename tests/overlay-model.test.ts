@@ -678,6 +678,23 @@ describe('OverlayModel', () => {
             expect(app.states.at(-1)).toMatchObject({ visible: true, atOnce: false });
         });
 
+        it('comes back as soon as the screenshot is over, or never says so', () => {
+            const app = setup(layout);
+            app.model.setScreenshotShortcuts(PRINT);
+            app.rest(0);
+            app.model.togglePin();
+            app.press();
+            app.model.hideForScreenshot(60_000);
+            vi.advanceTimersByTime(SCREENSHOT_MS * 2);
+            expect(app.states.at(-1)!.visible).toBe(false);
+            app.model.endScreenshot();
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.model.hideForScreenshot(60_000);
+            vi.advanceTimersByTime(60_000);
+            expect(app.states.at(-1)!.visible).toBe(true);
+            app.model.endScreenshot();
+        });
+
         it('counts from the last one', () => {
             const app = setup(layout);
             app.model.setScreenshotShortcuts(PRINT);

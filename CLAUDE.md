@@ -47,6 +47,8 @@ Written in TypeScript on GJS. It is an app, not a GNOME Shell extension. Its sib
 - The global shortcut comes from the desktop portal, which only takes apps with a desktop file: from the code alone,
   the window says that the app is not installed. GNOME 48 loses the keys changed in its settings until the next
   login, so the app asks for a new shortcut to change them.
+- GNOME freezes the screen as soon as the key for a screenshot is typed. To be gone in time, the app takes that shortcut from GNOME, only with
+  its switch on, and gives it back when it ends (`src/app/screenshot-takeover.ts`). Never leave the user without it.
 - The icon of the top bar is spoken over D-Bus (StatusNotifierItem and `com.canonical.dbusmenu`), as the libraries for it
   need GTK 3. GNOME draws it only with the AppIndicator extension: `pnpm test:shell` uses the one of the computer in the
   check `tray`. Keep the items of the menu fixed and hide them: the extension adds new ones late, once it is open.
