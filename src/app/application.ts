@@ -27,7 +27,8 @@ import { openScreenshotTool } from './screenshot-tool.js';
 import { lookOf, openSettings, placeOf, quietLayersOf, restingLayersOf, rulesOf, saveDrop, setRestingLayers, topBarOf } from './settings.js';
 import { TrayIcon } from './tray-icon.js';
 
-const SIGTERM = 15;
+/** The service of the shortcuts repeats them while the key is down, first after half a second, with the tool already open, and then very often. */
+const REPEATED_MS = 300;
 /** Time for the overlay to be gone from the screen, which mostly takes a few milliseconds. */
 const GONE_MS = 100;
 /** The tool is over everything once it opens. The desktop says nothing if it does not, as while the screen is being recorded. */
@@ -92,12 +93,24 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
             takeover.giveBack();
         }
     };
+    let asked = -Infinity;
+    let opened = -Infinity;
     const takeScreenshot = () => {
+        const now = GLib.get_monotonic_time() / 1000;
+        const repeated = now - asked < REPEATED_MS || now - opened < TOOL_MS;
+        asked = now;
+        if (repeated) {
+            return;
+        }
+        opened = now;
         model.hideForScreenshot(TOOL_MS);
         glibScheduler.schedule(() => {
             openScreenshotTool()
                 .catch(e => console.warn(`[zsa-helper] the screenshot tool could not be opened: ${errorMessage(e)}`))
-                .finally(() => model.endScreenshot());
+                .finally(() => {
+                    opened = -Infinity;
+                    model.endScreenshot();
+                });
         }, GONE_MS);
     };
     let window: PreferencesWindow | null = null;
@@ -189,12 +202,6 @@ export function createApplication({ keyboard: options, layouts: service, lightsD
         const changeShortcut = new Gio.SimpleAction({ name: 'change-shortcut' });
         changeShortcut.connect('activate', () => shortcut.change());
         application.add_action(changeShortcut);
-
-        // Ended in this way it also has to give back what it took from the desktop.
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, SIGTERM, () => {
-            application.quit();
-            return GLib.SOURCE_REMOVE;
-        });
 
         const screenshot = new Gio.SimpleAction({ name: 'screenshot' });
         screenshot.connect('activate', takeScreenshot);

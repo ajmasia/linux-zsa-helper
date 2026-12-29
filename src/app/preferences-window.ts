@@ -165,7 +165,7 @@ export class PreferencesWindow {
             'With a key of the Voyager that presses a shortcut of GNOME for it'));
         const tool = this.switchRow('open-screenshot-tool', 'Open the screenshot tool from here', this.canOpenTool
             ? 'GNOME may take the screenshot before the overlay is gone. With this, its shortcut goes through the app, which changes it in the settings of GNOME while it is open'
-            : 'It needs ZSA Helper to be installed, and the portal of GNOME (xdg-desktop-portal-gnome)');
+            : 'It needs ZSA Helper to be installed, and to find the settings and the portal of GNOME (xdg-desktop-portal-gnome)');
         const sync = () => {
             tool.sensitive = this.canOpenTool && this.settings.get_boolean('hide-for-screenshots');
         };

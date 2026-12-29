@@ -132,7 +132,7 @@ To update it, run `git pull` and `makepkg -si` again in that folder.
 
 On Wayland, the overlay needs `xorg-xwayland`. These are optional:
 
-- `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut.
+- `xdg-desktop-portal-gnome`, to pin the overlay with a shortcut, and to open the screenshot tool from the app.
 - `gnome-shell-extension-appindicator`, for the icon in the top bar. Turn it on as the [requirements](#requirements) say.
 - `sqlite`, to use Keymapp's copy of a layout when Oryx cannot be reached.
 

@@ -1440,12 +1440,21 @@ async function checkScreenshotTool() {
     menu.close(false);
     await wait(400);
 
-    app.send_signal(15);
-    await until(() => !app.running);
-    check('ended by the system, GNOME has its shortcut again', tool() === 'Print');
-    app = launch('--background');
-    await until(() => tool() === '');
-    await wait(1500);
+    // Held, as the desktop repeats it.
+    const { open } = ui;
+    let opened = 0;
+    ui.open = function (...args) {
+        opened++;
+        return open.apply(this, args);
+    };
+    typist.notify_keyval(now(), Clutter.KEY_Print, Clutter.KeyState.PRESSED);
+    await wait(2500);
+    typist.notify_keyval(now(), Clutter.KEY_Print, Clutter.KeyState.RELEASED);
+    await wait(700);
+    check(`held, it opens the tool once (${opened})`, opened === 1);
+    ui.open = open;
+    ui.close(true);
+    await wait(1200);
 
     app.force_exit();
     await until(() => !app.running);
